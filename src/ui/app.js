@@ -621,7 +621,7 @@ async function showEdit(base, { text = '', error = '' } = {}) {
   h('div', { className: 'about' },
     h('label', { htmlFor: 'change', text: 'What should change?' }), field, problemEl,
     h('p', { className: 'soft note', id: 'change-note' },
-      redraws ? 'This computer repaints the scene, so small details can shift. ' : 'The rest of the picture is kept. ',
+      redraws ? 'This computer repaints the scene, so other things in it can change too. ' : 'The rest of the picture is kept. ',
       'Your original stays in Previous. ',
       h('button', { type: 'button', className: 'plain', text: `Edited by ${modelName('painter')}`, onclick: () => {
         const typed = field.value;

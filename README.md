@@ -103,7 +103,7 @@ Claude does not make images, and signing in with a ChatGPT plan only gives the a
 | Windows or macOS will not open the app | Follow the [installation guide](docs/installing.md). |
 | You connected Claude or ChatGPT and it asks for another model | Those only write the scene. Connect a service that makes pictures too. |
 | It says the model cannot change an existing picture | Some models on OpenRouter and on your own server only make new pictures. Choose another under **Models**. |
-| Edits on **This computer** change small details | Its model repaints the scene from your picture instead of following an instruction. An online service keeps more of the original. |
+| Edits on **This computer** also change other things | Its model repaints the scene from your picture instead of following an instruction. An online service keeps more of the original. |
 | A key is refused | Check that the key is complete and that billing is turned on in your account with that service. |
 | **This computer** is very slow | It needs a graphics card or an Apple silicon Mac to be quick. An online service is faster on other computers. |
 | The background does not change on Linux | See [which desktops are supported](docs/installing.md#setting-the-background), or use **Save** and set it by hand. |

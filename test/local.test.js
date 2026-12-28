@@ -334,7 +334,7 @@ test('an edit starts from the picture', noWindows, async () => {
   await paint('a lake in snow', { source: { data: Buffer.from('old picture'), mime: 'image/jpeg' } });
   const args = JSON.parse(await readFile(path.join(dir, 'last-args.json'), 'utf8'));
   assert.match(args[args.indexOf('--init-img') + 1], /^tmp\/.+\/in\.jpg$/);
-  assert.equal(args[args.indexOf('--strength') + 1], '0.7');
+  assert.equal(args[args.indexOf('--strength') + 1], '0.55');
   await paint('a lake');
   assert.ok(!JSON.parse(await readFile(path.join(dir, 'last-args.json'), 'utf8')).includes('--init-img'));
 });

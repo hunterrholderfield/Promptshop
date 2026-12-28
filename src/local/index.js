@@ -16,7 +16,7 @@ const GB = 1e9;
 const MIN_RAM = 7 * 2 ** 30; // an "8 GB" computer reports a little less than 8
 const SPARE_DISK = 1.5 * GB; // room to unpack the engine, plus some air
 export const STEPS = 8;
-export const EDIT_STRENGTH = 0.7;
+export const EDIT_STRENGTH = 0.55;
 
 const real = () => ({
   dir: null,
@@ -396,7 +396,7 @@ export function engineArgs(spec, { gpu, seed, init, width, height, rel }) {
     '--prompt-file', `${rel}/prompt.txt`,
     '--output', `${rel}/out.png`,
     '--width', String(width), '--height', String(height),
-    // An edit starts from the picture with most of its detail turned to noise, so the layout stays.
+    // An edit starts from the picture partly turned to noise. More strength follows the change better but moves more of the scene.
     ...(init ? ['--init-img', `${rel}/${init}`, '--strength', String(EDIT_STRENGTH)] : []),
     '--steps', String(STEPS), '--cfg-scale', '1', '--sampling-method', 'euler',
     '--seed', String(seed),
