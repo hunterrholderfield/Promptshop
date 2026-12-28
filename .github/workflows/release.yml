@@ -1,6 +1,7 @@
 # Builds the packages on each system's own machine.
 # Publish a release with a new tag such as v1.2.0 and the files are added to it. A tag pushed on its own gets a draft
-# release. Started by hand, it only builds the files.
+# release. Started by hand, it only builds the files, unless you name a release to rebuild and attach them to.
+# Each system adds its own files as soon as they are ready, so a wait for one does not hold up the others.
 #
 # Signing is optional. Without these secrets the packages are simply unsigned (macOS: signed ad hoc).
 #   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD                        Developer ID Application certificate, .p12 as base64
@@ -12,12 +13,36 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release to rebuild and attach files to, such as v0.1.0 (optional)
+        required: false
 
 permissions:
   contents: read
 
+env:
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make a draft release if there is none
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "Background Generator $TAG" --generate-notes
+
   build:
+    needs: prepare
+    permissions:
+      contents: write # only for adding the files to the release
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +53,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -38,9 +66,7 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm test' || 'npm test' }}
 
       - name: Check that the tag and package.json agree
-        if: github.ref_type == 'tag'
-        env:
-          TAG: ${{ github.ref_name }}
+        if: env.TAG != ''
         run: test "$TAG" = "v$(node -p "require('./package.json').version")"
 
       # An empty variable is not the same as none to electron-builder, so only real values are passed on.
@@ -95,25 +121,17 @@ jobs:
             dist/BackgroundGenerator-*.AppImage
             dist/BackgroundGenerator-*.deb
 
-  release:
-    needs: build
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: packages
-          merge-multiple: true
       - name: Add the files to the release
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
         run: |
-          cd packages
-          sha256sum -- * > SHA256SUMS
-          gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --draft --verify-tag --title "Background Generator $TAG" --generate-notes
-          gh release upload "$TAG" --clobber -- *
+          cd dist
+          shopt -s nullglob
+          files=(BackgroundGenerator-*.{exe,dmg,zip,AppImage,deb})
+          node -e '
+            const { createHash } = require("crypto"), fs = require("fs")
+            for (const f of process.argv.slice(1)) console.log(createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + f)
+          ' "${files[@]}" > "SHA256SUMS-$RUNNER_OS"
+          gh release upload "$TAG" --clobber -- "${files[@]}" "SHA256SUMS-$RUNNER_OS"
