@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Describe a place. Get a photorealistic desktop background.",
   "author": "Hunter",
+  "license": "Apache-2.0",
   "homepage": "https://github.com/hunterrholderfield/background-generator",
   "repository": "github:hunterrholderfield/background-generator",
   "private": true,

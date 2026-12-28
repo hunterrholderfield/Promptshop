@@ -9,6 +9,8 @@ publish: null
 
 files:
   - package.json
+  - LICENSE
+  - NOTICE
   - src/**/*
   - '!src/ui/mock.js'
   # Production dependencies are added by electron-builder. These parts of them are never loaded.

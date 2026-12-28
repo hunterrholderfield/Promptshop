@@ -122,3 +122,11 @@ Read [Development](docs/development.md) for tests and packaging, and [Architectu
 ## Credits
 
 The on-device option uses [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), [Z-Image-Turbo](https://huggingface.co/leejet/Z-Image-Turbo-GGUF) and [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (both Apache 2.0). The typeface is National Park, under the [SIL Open Font License](src/ui/fonts/National-Park-OFL.txt).
+
+## License
+
+Background Generator is open source under the [Apache License 2.0](LICENSE). You can use, change and share it, including commercially.
+
+If you share it or something built from it, you must keep the credit in the [NOTICE](NOTICE) file:
+
+> Created by **ANOMALIZING**: [https://anomaliz.ing](https://anomaliz.ing)
