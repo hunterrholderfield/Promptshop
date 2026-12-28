@@ -18,9 +18,15 @@ const installed = {
   appimage: () => createHash('sha256').update(readFileSync(exe)).digest('hex'),
   deb: () => text('dpkg-query', '-W', '-f', '${Version}', 'promptshop'),
 }[kind]
+// From the start of the command line, because this script has the program's path in its own.
+const PROGRAM = {
+  mac: '^/Applications/Promptshop.app/Contents/MacOS/Promptshop',
+  appimage: '^/tmp/\\.mount_[^/]+/promptshop( |$)',
+  deb: '^/opt/Promptshop/promptshop( |$)',
+}
 const processes = () => {
   if (kind === 'nsis') return text('powershell', '-NoProfile', '-Command', "(Get-Process Promptshop -ErrorAction SilentlyContinue).Id -join ' '").split(' ').filter(Boolean).map(Number)
-  try { return text('pgrep', '-f', kind === 'mac' ? 'Promptshop.app/Contents/MacOS/Promptshop' : '/promptshop( |$)').split('\n').map(Number) } catch { return [] }
+  try { return text('pgrep', '-f', PROGRAM[kind]).split('\n').map(Number) } catch { return [] }
 }
 async function until(what, seconds, test) {
   for (let i = 0; i < seconds; i++) {
