@@ -1,0 +1,115 @@
+# Builds the packages on each system's own machine.
+# Push a tag such as v1.2.0 to get a draft release, or start it by hand to get only the files.
+#
+# Signing is optional. Without these secrets the packages are simply unsigned (macOS: signed ad hoc).
+#   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD                        Developer ID Application certificate, .p12 as base64
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID      for notarization
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD                        code signing certificate, .pfx as base64
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Test
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm test' || 'npm test' }}
+
+      - name: Check that the tag and package.json agree
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "$TAG" = "v$(node -p "require('./package.json').version")"
+
+      # An empty variable is not the same as none to electron-builder, so only real values are passed on.
+      - name: Build
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          MAC_APPLE_ID: ${{ secrets.APPLE_ID }}
+          MAC_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          MAC_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PFX_LINK: ${{ secrets.WIN_CSC_LINK }}
+          PFX_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          args=("-c.extraMetadata.homepage=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$MAC_CSC_LINK" ]; then
+            export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
+            # Take the certificate's own name instead of "-", and turn on what notarization asks for.
+            args+=(-c.mac.identity= -c.mac.hardenedRuntime=true -c.forceCodeSigning=true)
+            if [ -n "$MAC_APPLE_ID" ]; then
+              export APPLE_ID="$MAC_APPLE_ID" APPLE_APP_SPECIFIC_PASSWORD="$MAC_APPLE_APP_SPECIFIC_PASSWORD" APPLE_TEAM_ID="$MAC_APPLE_TEAM_ID"
+            fi
+          fi
+          if [ "$RUNNER_OS" = Windows ] && [ -n "$PFX_LINK" ]; then
+            export WIN_CSC_LINK="$PFX_LINK" WIN_CSC_KEY_PASSWORD="$PFX_PASSWORD"
+          fi
+          npx electron-builder --publish never "${args[@]}"
+
+      - name: Check the macOS signature and start the app
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
+          "dist/mac-arm64/Background Generator.app/Contents/MacOS/Background Generator" & pid=$!
+          sleep 10; kill "$pid" # fails when the app has already stopped by itself
+
+      - name: Start the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process "dist/win-unpacked/Background Generator.exe" -PassThru
+          Start-Sleep 10
+          if ($app.HasExited) { throw "The app stopped by itself with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/BackgroundGenerator-*.exe
+            dist/BackgroundGenerator-*.dmg
+            dist/BackgroundGenerator-*.zip
+            dist/BackgroundGenerator-*.AppImage
+            dist/BackgroundGenerator-*.deb
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Draft a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd packages
+          sha256sum -- * > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Background Generator $TAG" --generate-notes -- *

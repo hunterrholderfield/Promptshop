@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A text cursor standing in a landscape: what you type becomes a place. -->
+  <clipPath id="tile"><rect width="1024" height="1024" rx="228"/></clipPath>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="#9DBFCC"/>
+    <path fill="#3F7383" d="M0 520 L210 352 L372 470 L560 300 L800 486 L1024 388 V700 H0Z"/>
+    <rect y="600" width="1024" height="424" fill="#0F272E"/>
+    <!-- the cursor's reflection, widening toward the viewer -->
+    <path fill="#C98A1B" d="M464 664 H560 L640 1024 H384Z"/>
+    <!-- the cursor -->
+    <rect x="464" y="168" width="96" height="496" fill="#FFC53D"/>
+  </g>
+</svg>

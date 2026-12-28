@@ -1,0 +1,25 @@
+{
+  "name": "background-generator",
+  "productName": "Background Generator",
+  "version": "0.1.0",
+  "description": "Describe a place. Get a photorealistic desktop background.",
+  "author": "Hunter",
+  "homepage": "https://github.com/hunterrholderfield/background-generator",
+  "repository": "github:hunterrholderfield/background-generator",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

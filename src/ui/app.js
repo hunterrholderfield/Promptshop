@@ -1,0 +1,644 @@
+// Only a plain browser lacks window.bg; the packaged app never reaches this import.
+if (!window.bg) await import('./mock.js');
+
+const bg = window.bg;
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const promptEl = $('prompt');
+const content = $('content');
+const picture = $('picture');
+
+const EXAMPLES = [
+  'A laundromat at 2 am, one dryer still turning, rain on the front window',
+  'Inside a split pomegranate, lit from behind, close enough to see the membranes',
+  'A night market in Taipei just after rain, steam coming off the griddles',
+  'The view from a submersible as it reaches a field of deep sea vents',
+];
+const LEAD = ['chatgpt', 'claude'];
+
+let state = null;
+let view = 'loading';
+let look = 'photo';
+let screenId = null;
+let item = null;          // the picture on show
+let problem = null;       // message from the last failed generation
+let install = null;       // { file, done, total } while the on-device engine downloads
+let installProblem = null;
+let installRun = 0;
+let openProvider = null;  // id of the provider page on show
+let running = null;       // the generation in flight, including one being cancelled
+let onInstall = () => {}; // set by whichever view shows the download
+let onProgress = () => {};
+let leave = () => {};     // cleanup for the current view
+
+/* ---------- helpers ---------- */
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'text') node.textContent = value;
+    else if (key in node && key !== 'form' && key !== 'list') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+const messageOf = (error) => error?.message || 'Something went wrong. Try again.';
+const say = (text) => { $('live').textContent = ''; requestAnimationFrame(() => { $('live').textContent = text; }); };
+const provider = (id) => state.providers.find((p) => p.id === id);
+const modelsOf = (p, role) => (role === 'painter' ? p.paintModels : p.directModels) || [];
+const canPaint = () => Boolean(state.painter);
+
+function modelName(role) {
+  const chosen = state[role];
+  if (!chosen) return null;
+  const p = provider(chosen.provider);
+  return (p && modelsOf(p, role).find((m) => m.id === chosen.model)?.name) || chosen.model;
+}
+function gb(bytes) {
+  const n = (bytes || 0) / 1e9;
+  return n >= 1 ? `${n.toFixed(1)} GB` : `${Math.round(n * 1000)} MB`;
+}
+function clock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function show(name, nodes, focus) {
+  leave();
+  leave = () => {};
+  onInstall = () => {};
+  onProgress = () => {};
+  view = name;
+  body.dataset.view = name;
+  body.classList.remove('idle');
+  body.toggleAttribute('data-first', !canPaint());
+  promptEl.readOnly = name === 'working';
+  if (name !== 'result') { picture.hidden = true; picture.removeAttribute('src'); }
+  const opener = $('history-open');
+  opener.hidden = name !== 'prompt' || !state.items.length;
+  opener.textContent = `Previous backgrounds (${state.items.length})`;
+  content.replaceChildren(...[nodes].flat().filter(Boolean));
+  content.scrollTop = 0;
+  sizePrompt();
+  if (focus) focus.focus({ preventScroll: true });
+}
+
+function sizePrompt() {
+  const n = promptEl.value.length;
+  body.dataset.length = n > 170 ? 'long' : n > 48 ? 'mid' : 'short';
+}
+
+/** Keeps the chosen models valid if the main process left a gap. */
+async function fillChoices() {
+  const pick = (role) => {
+    const p = state.providers.find((q) => q.connected && modelsOf(q, role).length);
+    return p && { provider: p.id, model: modelsOf(p, role)[0].id };
+  };
+  if (!state.painter) {
+    const painter = pick('painter');
+    if (painter) state = await bg.choose({ painter });
+  }
+}
+
+/* ---------- connecting ---------- */
+
+function providerButton(p) {
+  const tag = p.connected ? 'Connected' : p.can.paint ? 'Makes pictures' : 'Writes the scene only';
+  return h('li', {}, h('button', { type: 'button', className: 'provider', 'data-provider': p.id, onclick: () => showProvider(p.id) },
+    h('span', { className: 'name', text: p.name }),
+    h('span', { className: p.connected ? 'tag on' : 'tag', text: tag }),
+    h('span', { className: 'role', text: p.tagline })));
+}
+
+const ordered = () => [...state.providers].sort((a, b) => {
+  const rank = (p) => (LEAD.includes(p.id) ? LEAD.indexOf(p.id) : LEAD.length);
+  return rank(a) - rank(b);
+});
+
+function showConnect(note) {
+  const writers = state.providers.filter((p) => p.connected && p.can.direct && !p.can.paint);
+  if (canPaint()) return showModels(note);
+  if (writers.length) return showPainterStep(writers.at(-1));
+
+  const title = h('h1', { tabIndex: -1, text: 'Connect a model to begin' });
+  show('connect', [
+    h('div', { className: 'panel-head' }, h('div', {}, title,
+      h('p', { className: 'soft', text: 'A picture maker is the one thing you need. Claude and a ChatGPT sign-in write a detailed scene from your words, and need a picture maker alongside.' }))),
+    note && h('p', { className: 'bad', role: 'alert', text: note }),
+    h('ul', { className: 'providers' }, ordered().map((p) => providerButton(p))),
+  ], title);
+}
+
+function showPainterStep(writer) {
+  const painters = ordered().filter((p) => p.can.paint && !p.connected);
+  const local = state.local.supported ? painters.find((p) => p.id === 'local') : null;
+  const first = local || painters.find((p) => p.id === (writer.id === 'chatgpt' ? 'openai' : 'gemini')) || painters.find((p) => p.auth === 'key');
+  const rest = painters.filter((p) => p !== first && (p.id !== 'local' || state.local.supported));
+  const why = local
+    ? `Free, private and needs no account. It is a ${gb(state.local.bytesNeeded)} download, once.`
+    : 'Uses a key from your account there. You pay them for each picture.';
+  const title = h('h1', { tabIndex: -1, text: `${writer.name} is connected. Now choose what makes the picture.` });
+  show('connect', [
+    h('div', { className: 'panel-head' }, h('div', {}, title,
+      h('p', { className: 'soft', text: `${writer.name} will write the scene from your words. One of these turns it into a picture.` }))),
+    first && h('div', { className: 'row' },
+      h('button', { type: 'button', className: 'btn main', 'data-provider': first.id, onclick: () => showProvider(first.id), text: local ? 'Make pictures on this computer' : `Connect ${first.name}` }),
+      h('p', { className: 'soft', text: why })),
+    h('ul', { className: 'providers' }, rest.map((p) => providerButton(p))),
+    h('p', {}, h('button', { type: 'button', className: 'plain', text: `Manage ${writer.name}`, onclick: () => showProvider(writer.id) })),
+  ], title);
+}
+
+function modelSelect(role, id) {
+  const chosen = state[role];
+  const select = h('select', { id });
+  if (role === 'director') select.append(h('option', { value: '', text: 'Nothing. Use my words as they are', selected: !chosen }));
+  for (const p of ordered().filter((q) => q.connected && modelsOf(q, role).length)) {
+    select.append(h('optgroup', { label: p.name }, modelsOf(p, role).map((m) => h('option', {
+      value: JSON.stringify({ provider: p.id, model: m.id }), text: `${m.name} (${p.name})`,
+      selected: chosen?.provider === p.id && chosen.model === m.id,
+    }))));
+  }
+  return select;
+}
+
+function showModels(note) {
+  const title = h('h1', { tabIndex: -1, text: 'Models' });
+  const status = h('p', { role: 'status', text: typeof note === 'string' ? note : '' });
+  const painter = modelSelect('painter', 'painter');
+  const director = modelSelect('director', 'director');
+  const save = (role, select) => async () => {
+    try {
+      state = await bg.choose({ [role]: select.value ? JSON.parse(select.value) : null });
+      status.className = '';
+      status.textContent = 'Saved.';
+    } catch (error) {
+      status.className = 'bad';
+      status.textContent = messageOf(error);
+      select.replaceChildren(...modelSelect(role, 'tmp').childNodes);
+    }
+  };
+  painter.addEventListener('change', save('painter', painter));
+  director.addEventListener('change', save('director', director));
+  show('connect', [
+    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: () => showPrompt() })),
+    h('div', { className: 'choices' },
+      h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), painter),
+      h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), director)),
+    status,
+    h('h2', { text: 'Connections' }),
+    h('ul', { className: 'providers short' }, ordered().map((p) => providerButton(p))),
+  ], title);
+}
+
+/** After any connection: go wherever the person still has something to do. */
+async function afterConnect(id, wasReady) {
+  await fillChoices();
+  const p = provider(id);
+  if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return showPrompt(); }
+  showConnect(canPaint() ? `${p.name} is connected.` : null);
+}
+
+function showProvider(id) {
+  const p = provider(id);
+  const title = h('h1', { tabIndex: -1, text: p.auth === 'local' ? 'Make pictures on this computer' : p.connected ? p.name : p.auth === 'endpoint' ? 'Connect your own server' : `Connect ${p.name}` });
+  const back = h('button', { type: 'button', className: 'plain', text: 'Back', onclick: () => showConnect() });
+  const head = h('div', { className: 'panel-head' }, h('div', {}, title, (p.can.paint || p.connected) && h('p', { className: 'soft', text: p.tagline })), back);
+  const form = p.auth === 'local' ? localForm(p) : p.connected ? connectedForm(p) : p.auth === 'oauth' ? oauthForm(p) : keyForm(p);
+  openProvider = id;
+  show('provider', [head, form.node], form.focus || title);
+  leave = form.leave || leave;
+  onInstall = form.onInstall || onInstall;
+}
+
+function writerNote(p) {
+  if (p.can.paint) return null;
+  if (p.id === 'chatgpt') {
+    return h('p', {}, 'Signing in with a ChatGPT plan covers writing the scene, not making the picture. For pictures from OpenAI, ',
+      h('button', { type: 'button', className: 'plain', text: 'connect OpenAI with a key', onclick: () => showProvider('openai') }), '.');
+  }
+  return h('p', { text: `${p.name} turns your words into a detailed scene. It cannot make pictures.${canPaint() ? '' : ' You will choose a picture maker next.'}` });
+}
+
+function connectedForm(p) {
+  const error = h('p', { className: 'bad', role: 'alert' });
+  const drop = h('button', { type: 'button', className: 'btn', text: 'Disconnect', onclick: async () => {
+    drop.disabled = true;
+    try {
+      state = await bg.disconnect(p.id);
+      await fillChoices();
+      showConnect(canPaint() ? `${p.name} is disconnected.` : null);
+    } catch (e) { error.textContent = messageOf(e); drop.disabled = false; }
+  } });
+  return { node: h('div', { className: 'form' },
+    h('p', { text: p.account ? `Signed in as ${p.account.email || p.account}.` : 'Connected and ready to use.' }), error, drop) };
+}
+
+/** Shared by key, endpoint and browser sign-in: runs connect and reports back in place. */
+function connector(p, { error, busy, invalid }) {
+  let run = 0;
+  let active = false;
+  const stop = () => {
+    if (!active) return;
+    run++; active = false;
+    bg.cancelConnect();
+    busy(false);
+  };
+  const start = async (args) => {
+    const mine = ++run;
+    const wasReady = canPaint();
+    active = true;
+    error.textContent = '';
+    invalid?.(false);
+    busy(true);
+    try {
+      const next = await bg.connect({ provider: p.id, ...args });
+      state = next;
+      if (mine !== run) return;
+      active = false;
+      await afterConnect(p.id, wasReady);
+    } catch (e) {
+      if (mine !== run) return;
+      active = false;
+      busy(false);
+      error.textContent = messageOf(e);
+      invalid?.(true);
+    }
+  };
+  return { start, stop };
+}
+
+function keyForm(p) {
+  const endpoint = p.auth === 'endpoint';
+  const error = h('p', { className: 'bad', role: 'alert', id: 'connect-error' });
+  const key = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: false, placeholder: p.keyHint || '', 'aria-describedby': 'connect-error key-note', required: !endpoint });
+  const url = endpoint && h('input', { id: 'url', type: 'text', inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'http://localhost:1234/v1', 'aria-describedby': 'connect-error' });
+  const submit = h('button', { type: 'submit', className: 'btn main', text: 'Connect' });
+  const cancel = h('button', { type: 'button', className: 'btn', text: 'Cancel', hidden: true, onclick: () => { link.stop(); (url || key).focus(); } });
+  const status = h('span', { className: 'soft', role: 'status' });
+  const fields = [key, url].filter(Boolean);
+  const link = connector(p, {
+    error,
+    busy(on) {
+      fields.forEach((f) => { f.readOnly = on; });
+      submit.disabled = on;
+      cancel.hidden = !on;
+      status.textContent = on ? (endpoint ? 'Checking the address' : 'Checking the key') : '';
+    },
+    invalid(on) {
+      fields.forEach((f) => f.setAttribute('aria-invalid', String(on)));
+      if (on) (url || key).focus();
+    },
+  });
+  const need = (field, text) => { error.textContent = text; field.setAttribute('aria-invalid', 'true'); field.focus(); };
+  const where = state.keysProtected
+    ? 'Your key is encrypted with this computer’s own password store and is only sent to the service it belongs to.'
+    : 'This computer has no password store the app can use, so your key is kept in a file that only your user account can read.';
+  const node = h('form', { className: 'form', noValidate: true, onsubmit: (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    if (url && !url.value.trim()) return need(url, 'Enter the address of the service.');
+    if (!endpoint && !key.value.trim()) return need(key, 'Paste your key first.');
+    link.start({ key: key.value.trim() || undefined, baseUrl: url ? url.value.trim() : undefined });
+  } },
+  writerNote(p),
+  !endpoint && h('p', {}, 'No key yet? ', h('button', { type: 'button', className: 'plain', text: `Get one from ${p.name}`, onclick: () => bg.openKeyPage(p.id).catch((e) => { error.textContent = messageOf(e); }) }), ' (opens in your browser).'),
+  url && h('div', {}, h('label', { htmlFor: 'url', text: 'Address' }), url),
+  h('div', {}, h('label', { htmlFor: 'key', text: endpoint ? 'Key (only if the service asks for one)' : 'Key' }), key),
+  error,
+  h('div', { className: 'row' }, submit, cancel, status),
+  h('p', { className: 'soft note', id: 'key-note', text: where }));
+  return { node, focus: url || key, leave: link.stop };
+}
+
+function oauthForm(p) {
+  const error = h('p', { className: 'bad', role: 'alert' });
+  const status = h('p', { role: 'status' });
+  const go = h('button', { type: 'button', className: 'btn main', text: 'Sign in with your browser', onclick: () => { link.start({}); cancel.focus(); } });
+  const cancel = h('button', { type: 'button', className: 'btn', text: 'Cancel', hidden: true, onclick: () => { link.stop(); go.focus(); } });
+  const link = connector(p, { error, busy(on) {
+    go.hidden = on;
+    cancel.hidden = !on;
+    status.textContent = on ? 'Waiting for you to finish signing in. The page is open in your browser, and this window will carry on by itself.' : '';
+  } });
+  return { node: h('div', { className: 'form' }, writerNote(p), status, error, h('div', { className: 'row' }, go, cancel)), focus: go, leave: link.stop };
+}
+
+/* ---------- on-device engine ---------- */
+
+async function startInstall() {
+  const mine = ++installRun;
+  const wasReady = canPaint();
+  installProblem = null;
+  install = { file: '', done: 0, total: 0 };
+  onInstall();
+  try {
+    const next = await bg.installLocal();
+    if (mine !== installRun) return;
+    state = next;
+    install = null;
+    if ((view === 'provider' && openProvider === 'local') || (view === 'connect' && !wasReady)) return await afterConnect('local', wasReady);
+    await fillChoices();
+    say('The on-device picture maker is ready.');
+  } catch (e) {
+    if (mine !== installRun) return;
+    install = null;
+    installProblem = messageOf(e);
+    state = await bg.state();
+  }
+  onInstall();
+}
+
+async function stopInstall() {
+  installRun++;
+  install = null;
+  await bg.cancelInstall();
+  state = await bg.state();
+  onInstall();
+}
+
+function installPercent() {
+  if (!install?.total) return null;
+  return Math.min(100, Math.floor((install.done / install.total) * 100));
+}
+
+function localForm(p) {
+  const node = h('div', { className: 'form' });
+  let bar = null;
+  let text = null;
+  let shown = null;
+  const alert = () => installProblem && h('p', { className: 'bad', role: 'alert', text: installProblem });
+
+  function draw() {
+    const mode = install ? 'busy' : 'rest';
+    if (mode === 'busy' && shown === 'busy') {
+      const pct = installPercent();
+      if (pct !== null) bar.value = pct;
+      text.textContent = pct === null ? 'Starting the download' : `${gb(install.done)} of ${gb(install.total)}`;
+      return;
+    }
+    const hadFocus = node.contains(document.activeElement);
+    shown = mode;
+    const L = state.local;
+    if (mode === 'busy') {
+      bar = h('progress', { max: 100, 'aria-label': 'Download' });
+      text = h('p', { className: 'soft' });
+      node.replaceChildren(
+        h('p', { text: 'Downloading. You can leave this page and it will carry on.' }), bar, text,
+        h('button', { type: 'button', className: 'btn', text: 'Cancel download', onclick: stopInstall }));
+      draw();
+    } else if (!L.supported) {
+      node.replaceChildren(h('p', { text: L.reason || 'This computer cannot run the on-device picture maker.' }),
+        h('p', {}, h('button', { type: 'button', className: 'btn', text: 'Choose another', onclick: () => showConnect() })));
+    } else if (L.installed) {
+      node.replaceChildren(...[h('p', { text: `${L.model || 'The picture maker'} is on this computer and uses ${gb(L.bytesHave || L.bytesNeeded)}.` }), alert(), removeRow()].filter(Boolean));
+    } else {
+      const part = L.bytesHave > 0;
+      node.replaceChildren(...[
+        h('p', { text: `Runs ${L.model || 'an open model'} on this computer. It is free, works offline, and your descriptions stay here. Pictures take longer than with an online service.` }),
+        part && h('p', { text: `${gb(L.bytesHave)} of ${gb(L.bytesNeeded)} is already here.` }),
+        alert(),
+        h('div', { className: 'row' },
+          h('button', { type: 'button', className: 'btn main', text: part ? 'Continue download' : `Download ${gb(L.bytesNeeded)}`, onclick: startInstall }),
+          part && removeButton('Remove what is here')),
+      ].filter(Boolean));
+    }
+    if (hadFocus) node.querySelector('button')?.focus();
+  }
+
+  function removeButton(label) {
+    return h('button', { type: 'button', className: 'btn', text: label, onclick: async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        state = await bg.removeLocal();
+        await fillChoices();
+        installProblem = null;
+      } catch (e) { installProblem = messageOf(e); }
+      if (view === 'provider') draw();
+    } });
+  }
+  const removeRow = () => confirmRow('Remove from this computer', `Remove it and free ${gb(state.local.bytesHave || state.local.bytesNeeded)}?`, () => removeButton('Remove'));
+
+  draw();
+  return { node, focus: node.querySelector('button'), onInstall: draw };
+}
+
+/** A button that turns into a question in place. */
+function confirmRow(label, question, makeYes) {
+  const row = h('div', { className: 'row' });
+  const rest = () => {
+    const ask = h('button', { type: 'button', className: 'plain', text: label, onclick: () => {
+      const yes = makeYes();
+      row.replaceChildren(h('span', { text: question }), yes, h('button', { type: 'button', className: 'plain', text: 'Keep', onclick: () => rest().focus() }));
+      yes.focus();
+    } });
+    row.replaceChildren(ask);
+    return ask;
+  };
+  rest();
+  return row;
+}
+
+/* ---------- prompt ---------- */
+
+function modelsLabel() {
+  const painter = modelName('painter');
+  const director = modelName('director');
+  const pct = install ? installPercent() : null;
+  return `Picture by ${painter}. ${director ? `Scene written by ${director}.` : 'Your words are used as written.'}${pct === null ? '' : ` Downloading the on-device model, ${pct}%.`}`;
+}
+
+function showPrompt() {
+  if (!canPaint()) return showConnect();
+  if (!state.screens.some((s) => s.id === screenId)) screenId = (state.screens.find((s) => s.primary) || state.screens[0])?.id;
+
+  const lookSet = h('fieldset', { className: 'segment' }, h('legend', { className: 'sr', text: 'Look' }),
+    [['photo', 'Photo'], ['render', '3D render']].map(([value, text]) => h('label', {},
+      h('input', { type: 'radio', name: 'look', value, checked: look === value, onchange: () => { look = value; } }), text)));
+  const screen = state.screens.length > 1
+    ? h('select', { 'aria-label': 'Screen', onchange: (e) => { screenId = state.screens[e.target.selectedIndex].id; } },
+      state.screens.map((s) => h('option', { text: `${s.label}, ${s.width} × ${s.height}`, selected: s.id === screenId })))
+    : state.screens[0] && h('span', { className: 'soft', text: `${state.screens[0].width} × ${state.screens[0].height}` });
+  const models = h('button', { type: 'button', className: 'plain soft models', text: modelsLabel(), onclick: () => showConnect() });
+
+  show('prompt', [
+    problem && h('div', { className: 'problem', role: 'alert' }, h('p', { className: 'bad', text: problem }),
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn main', text: 'Try again', onclick: create }))),
+    h('div', { className: 'settings' }, lookSet, screen),
+    models,
+    !problem && h('h2', { className: 'examples-head', text: 'Or start from one of these' }),
+    !problem && h('ul', { className: 'examples' }, EXAMPLES.map((text) => h('li', {}, h('button', { type: 'button', text, onclick: () => {
+      promptEl.value = text;
+      sizePrompt();
+      promptEl.focus();
+    } })))),
+  ], promptEl);
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  onInstall = () => { models.textContent = modelsLabel(); };
+}
+
+/* ---------- working ---------- */
+
+async function create() {
+  const prompt = promptEl.value.trim();
+  if (!prompt) { promptEl.focus(); return say('Describe a place first.'); }
+  problem = null;
+  let cancelled = false;
+  const started = Date.now();
+  const title = h('h1', { tabIndex: -1, role: 'status', text: state.director ? 'Writing the scene' : 'Starting' });
+  const elapsed = h('span', { className: 'elapsed', text: '0:00', role: 'timer', 'aria-live': 'off', 'aria-label': 'Time so far' });
+  const words = h('p');
+  const brief = h('div', { className: 'brief', hidden: true }, h('h2', { text: 'The scene, as written' }), words);
+  const cancel = h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => {
+    cancelled = true;
+    bg.cancel();
+    showPrompt();
+  } });
+  show('working', h('div', { className: 'working' }, h('div', { className: 'stage-line' }, title, elapsed), h('div', { className: 'row brief-actions' }, cancel), brief), cancel);
+  const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
+  leave = () => clearInterval(tick);
+  onProgress = (e) => {
+    if (e.message && e.message !== title.textContent) title.textContent = e.message;
+    if (e.brief) { words.textContent = e.brief; brief.hidden = false; }
+  };
+  try {
+    // The main process makes one picture at a time, so let a cancelled one wind down first.
+    await running?.catch(() => {});
+    if (cancelled) return;
+    running = bg.generate({ prompt, look, screenId });
+    const made = await running;
+    state = await bg.state();
+    if (cancelled) return;
+    await showResult(made);
+  } catch (error) {
+    if (cancelled) return;
+    problem = messageOf(error);
+    showPrompt();
+  }
+}
+
+/* ---------- result ---------- */
+
+async function showResult(next) {
+  item = next;
+  picture.alt = `Background made from: ${item.prompt}`;
+  picture.src = item.url;
+  // Decode first so the reveal shows the picture and not a blank window.
+  const broken = await picture.decode().then(() => false, () => true);
+
+  const status = h('p', { className: 'words state soft', role: 'status', text: broken ? 'This picture could not be opened. The file may have been moved or deleted.' : `${item.width} × ${item.height}, ${item.look === 'render' ? '3D render' : 'photo'}` });
+  const tell = (text, kind) => { status.className = `words state ${kind}`; status.textContent = text; status.title = text; };
+  const act = (button, during, work) => async () => {
+    if (button().disabled) return;
+    button().disabled = true;
+    tell(during, 'soft');
+    try { await work(); } catch (e) { tell(messageOf(e), 'bad'); }
+    button().disabled = false;
+    button().focus({ preventScroll: true });
+  };
+  const id = item.id;
+  const about = h('div', { className: 'about', tabIndex: -1 }, h('p', { className: 'words', text: item.prompt, title: item.prompt }), status);
+  const set = h('button', { type: 'button', className: 'btn main', text: 'Set as background', disabled: broken, onclick: act(() => set, 'Setting your background', async () => {
+    await bg.setWallpaper(id);
+    tell('Done. This is your desktop background now.', 'done');
+  }) });
+  const save = h('button', { type: 'button', className: 'btn', text: 'Save', disabled: broken, onclick: act(() => save, 'Choose where to save it', async () => {
+    const path = await bg.saveAs(id);
+    if (path) tell(`Saved to ${path}`, 'done'); else tell('Not saved.', 'soft');
+  }) });
+  show('result', h('div', { className: 'bar' },
+    about,
+    h('div', { className: 'row' },
+      h('button', { type: 'button', className: 'plain', text: 'New', 'aria-label': 'New background', onclick: () => { promptEl.value = ''; showPrompt(); } }),
+      h('button', { type: 'button', className: 'plain', text: 'Edit description', onclick: () => { promptEl.value = item.prompt; look = item.look || look; showPrompt(); } }),
+      state.items.length > 1 && h('button', { type: 'button', className: 'plain', text: 'Previous', 'aria-label': 'Previous backgrounds', onclick: showHistory }),
+      save, set)), about);
+  picture.hidden = broken;
+  if (broken) picture.removeAttribute('src');
+  say('Your background is ready.');
+
+  // With the pointer resting, the strip drops away so the picture has the window to itself.
+  let timer;
+  const wake = () => {
+    body.classList.remove('idle');
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const waiting = set.disabled || save.disabled || status.classList.contains('bad');
+      const keyboard = $('ground').querySelector('button:focus-visible');
+      if (!waiting && !keyboard && !$('ground').matches(':hover')) body.classList.add('idle');
+    }, 4000);
+  };
+  const events = ['pointermove', 'pointerdown', 'keydown', 'focusin'];
+  events.forEach((name) => addEventListener(name, wake));
+  wake();
+  leave = () => { clearTimeout(timer); events.forEach((name) => removeEventListener(name, wake)); };
+}
+
+/* ---------- history ---------- */
+
+function showHistory() {
+  const title = h('h1', { tabIndex: -1, text: 'Previous backgrounds' });
+  const error = h('p', { className: 'bad', role: 'alert' });
+  const card = (it) => {
+    const li = h('li', { className: 'item' },
+      h('button', { type: 'button', className: 'open', onclick: () => showResult(it) },
+        h('img', { src: it.thumbUrl, alt: '', loading: 'lazy' }), h('span', { className: 'words', text: it.prompt })),
+      confirmRow('Delete', 'Delete this picture?', () => h('button', { type: 'button', className: 'plain bad', text: 'Delete', onclick: async (event) => {
+        event.currentTarget.disabled = true;
+        try {
+          state = await bg.remove(it.id);
+          if (item?.id === it.id) item = null;
+          say('Deleted.');
+          if (!state.items.length) return showPrompt();
+          const near = li.nextElementSibling || li.previousElementSibling;
+          li.remove();
+          near?.querySelector('button').focus();
+        } catch (e) { error.textContent = messageOf(e); }
+      } })));
+    return li;
+  };
+  show('history', [
+    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: () => showPrompt() })),
+    error,
+    h('ul', { className: 'items' }, [...state.items].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map(card)),
+  ], title);
+}
+
+/* ---------- wiring ---------- */
+
+$('prompt-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (view === 'working') return;
+  if (!canPaint()) {
+    say('Connect a picture maker first. Your description is kept.');
+    content.querySelector('button, input')?.focus();
+    return;
+  }
+  create();
+});
+promptEl.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $('prompt-form').requestSubmit();
+  }
+});
+promptEl.addEventListener('input', sizePrompt);
+$('history-open').addEventListener('click', showHistory);
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  if (view === 'provider') showConnect();
+  else if (view === 'history' || (view === 'connect' && canPaint())) showPrompt();
+});
+bg.on('progress', (e) => onProgress(e));
+bg.on('install', (e) => { if (install) { install = e; onInstall(); } });
+
+try {
+  state = await bg.state();
+  await fillChoices();
+  if (canPaint()) showPrompt(); else showConnect();
+} catch (error) {
+  body.dataset.view = 'prompt';
+  content.replaceChildren(h('p', { className: 'bad', role: 'alert', text: messageOf(error) }));
+}

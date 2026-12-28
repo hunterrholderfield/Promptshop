@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The same picture on whole pixels, for 16 and 32 px. -->
+  <clipPath id="tile"><rect width="16" height="16" rx="3.5"/></clipPath>
+  <g clip-path="url(#tile)">
+    <rect width="16" height="16" fill="#9DBFCC"/>
+    <path fill="#3F7383" d="M0 8 L3 5.5 L6 7.5 L9 5 L13 8 L16 6 V11 H0Z"/>
+    <rect y="10" width="16" height="6" fill="#0F272E"/>
+    <path fill="#C98A1B" d="M7 11 H9 L10 16 H6Z"/>
+    <rect x="7" y="2" width="2" height="9" fill="#FFC53D"/>
+  </g>
+</svg>
