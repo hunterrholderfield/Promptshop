@@ -301,6 +301,15 @@ test('progress lines become plain sentences, across broken chunks', () => {
   ]);
 });
 
+test('an edit counts its own, fewer steps', () => {
+  const said = [];
+  const read = progressReader((m) => said.push(m));
+  read('  |==| 2/2 -  8.99s/it\n'); // encoding the old picture
+  read('[I] sampling started: method=euler, steps=6 --- sampling.cpp:59\n');
+  read('\r  |=> | 1/6 -  2.00s/it\x1b[K\r  |=>| 6/6 - 2.00s/it\x1b[K\n');
+  assert.deepEqual(said, ['Painting, step 1 of 6', 'Painting, step 2 of 6', 'Developing the picture']);
+});
+
 test('only real graphics devices count', () => {
   const list = parseDevices('load_backend: loaded\nVulkan0\tNVIDIA GeForce RTX 4060\r\nVulkan1\tllvmpipe (LLVM 17)\nCPU\tIntel\nBLAS\tAccelerate\n');
   assert.deepEqual(list, [{ id: 'Vulkan0', name: 'NVIDIA GeForce RTX 4060' }]);

@@ -304,6 +304,7 @@ export function progressReader(onStatus, { steps = STEPS, slow = false } = {}) {
     for (const line of [...lines, buffer]) {
       if (phase === 'load' && /sampling (started|using)/i.test(line)) {
         phase = 'paint';
+        steps = Number(/steps=(\d+)/.exec(line)?.[1]) || steps; // an edit takes fewer
         say(`Painting, step 1 of ${steps}`);
       }
       if (phase !== 'paint') continue;
