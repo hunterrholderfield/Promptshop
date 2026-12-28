@@ -1,4 +1,4 @@
-import { journey, repaint } from './motion.js';
+import { journey } from './motion.js';
 
 // Only a plain browser lacks window.bg; the packaged app never reaches this import.
 if (!window.bg) await import('./mock.js');
@@ -72,11 +72,11 @@ function clock(seconds) {
 }
 
 function show(name, nodes, focus) {
-  const wasEditing = view === 'edit';
   leave();
   leave = () => {};
   onInstall = () => {};
   onProgress = () => {};
+  const from = view;
   view = name;
   body.dataset.view = name;
   body.classList.remove('idle');
@@ -84,7 +84,7 @@ function show(name, nodes, focus) {
   promptEl.readOnly = name === 'working';
   if (name !== 'result' && name !== 'edit') { picture.hidden = true; picture.removeAttribute('src'); }
   // A new picture rises over the last frame of the journey, so that frame stays up behind it.
-  motion.hidden = name !== 'working' && !(name === 'result' && !motion.hidden && !wasEditing);
+  motion.hidden = name !== 'working' && !(name === 'result' && from === 'working');
   const opener = $('history-open');
   opener.hidden = name !== 'prompt' || !state.items.length;
   opener.textContent = `Previous backgrounds (${state.items.length})`;
@@ -706,13 +706,11 @@ async function applyEdit(base, change) {
     bg.cancel();
     showEdit(base, { text: change });
   } });
-  show('edit', h('div', { className: 'bar' },
+  show('edit', h('div', { className: 'bar busy' },
     h('div', { className: 'about' }, title, h('p', { className: 'words state soft', text: change })),
     h('div', { className: 'row' }, elapsed, cancel)), cancel);
-  motion.hidden = false;
-  const stopMotion = repaint(motion, picture, { busy: paintsHere() });
   const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
-  leave = () => { clearInterval(tick); stopMotion(); };
+  leave = () => clearInterval(tick);
   onProgress = (e) => { if (e.message && e.message !== title.textContent) title.textContent = e.message; };
   try {
     const made = await makeOne(() => bg.edit({ id: base.id, change }), () => cancelled);

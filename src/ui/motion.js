@@ -1,5 +1,4 @@
-// What moves on screen while a picture is being made: a journey through hills for a new picture, and dabs of paint
-// crossing the old picture for an edit. Both draw on one canvas and stop when the wait ends.
+// What moves on screen while a new picture is being made: a journey through hills, which stops when the wait ends.
 // The on-device engine may be using every core at the same time, so frames are few and the canvas is never huge.
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -34,8 +33,6 @@ function fit(canvas, g, most) {
   g.setTransform(scale, 0, 0, scale, 0, 0);
   return [w, h];
 }
-
-/* ---------- a new picture: travelling through hills, day into night ---------- */
 
 const LAP = 80;       // seconds from one sunrise to the next
 const DAYLIGHT = 0.6; // share of a lap with the sun up
@@ -259,68 +256,5 @@ export function journey(canvas, { busy = false } = {}) {
   return run(calm ? 2 : busy ? 20 : 30, (t) => {
     const [w, h] = fit(canvas, g, busy ? 1280 : 1920);
     if (w && h) drawJourney(g, w, h, START + t, calm ? 3 : 3 + t, button);
-  });
-}
-
-/* ---------- an edit: dabs of the picture's own colours cross it ---------- */
-
-/** The picture as a sheet of round dabs, laid out like the window so that each dab lies over its own colour. */
-function dabSheet(picture, w, h, cell) {
-  const cols = Math.ceil(w / cell);
-  const rows = Math.ceil(h / cell);
-  const make = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
-  const zoom = Math.max(w / picture.naturalWidth, h / picture.naturalHeight); // as object-fit: cover does
-  const [pw, ph] = [picture.naturalWidth * zoom, picture.naturalHeight * zoom];
-  const tiny = make(cols, rows);
-  tiny.imageSmoothingQuality = 'high';
-  tiny.drawImage(picture, (w - pw) / 2 / cell, (h - ph) / 2 / cell, pw / cell, ph / cell);
-  const size = 32;
-  const sheet = make(cols * size, rows * size);
-  sheet.imageSmoothingEnabled = false;
-  sheet.drawImage(tiny.canvas, 0, 0, cols * size, rows * size);
-  // Uneven paint, or the wave would vanish over a clear sky.
-  for (let n = 0; n < cols * rows; n++) {
-    const tone = hash(n, 51) - 0.42;
-    sheet.fillStyle = tone > 0 ? `rgb(255 255 255 / ${tone * 0.5})` : `rgb(0 0 0 / ${-tone * 0.4})`;
-    sheet.fillRect((n % cols) * size, Math.floor(n / cols) * size, size, size);
-  }
-  const dot = make(size, size);
-  dot.beginPath(); dot.arc(size / 2, size / 2, size / 2 - 1, 0, TAU); dot.fill();
-  sheet.globalCompositeOperation = 'destination-in';
-  sheet.fillStyle = sheet.createPattern(dot.canvas, 'repeat');
-  sheet.fillRect(0, 0, cols * size, rows * size);
-  return { image: sheet.canvas, cols, rows, size };
-}
-
-const PASS = 6; // seconds for one wave to cross
-
-/** Starts repainting `picture`. -> stop() */
-export function repaint(canvas, picture, { busy = false } = {}) {
-  if (still.matches || !picture.naturalWidth) return () => {};
-  const g = canvas.getContext('2d');
-  let sheet = null;
-  let cell = 0;
-  let made = '';
-  return run(busy ? 20 : 30, (t) => {
-    const [w, h] = fit(canvas, g, busy ? 1280 : 1920);
-    if (!w || !h) return;
-    if (made !== `${w} ${h}`) { made = `${w} ${h}`; cell = Math.max(18, w / 56); sheet = dabSheet(picture, w, h, cell); }
-    g.clearRect(0, 0, w, h);
-    const pass = Math.floor(t / PASS);
-    const turn = 0.45 + pass * 2.2; // each wave comes from another side
-    const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
-    const reach = (Math.abs(dx) * w + Math.abs(dy) * h) / 2;
-    const front = (t / PASS - pass) * 2.5 - 1.25;
-    for (let row = 0; row < sheet.rows; row++) for (let col = 0; col < sheet.cols; col++) {
-      const n = row * sheet.cols + col;
-      const x = (col + 0.5) * cell;
-      const y = (row + 0.5) * cell;
-      const away = ((x - w / 2) * dx + (y - h / 2) * dy) / reach - front + (hash(n, pass) - 0.5) * 0.22 + (noise(x / 170 + y / 260, pass + 3) - 0.5) * 0.3;
-      const grown = 1 - smooth(0.04, 0.33, Math.abs(away));
-      if (grown < 0.03) continue;
-      const s = cell * 1.5 * grown;
-      const drift = (1 - grown) * cell * 0.9;
-      g.drawImage(sheet.image, col * sheet.size, row * sheet.size, sheet.size, sheet.size, x - s / 2 - dx * drift * Math.sign(away), y - s / 2 - dy * drift * Math.sign(away), s, s);
-    }
   });
 }

@@ -61,7 +61,7 @@ The two menus below your description show which models are in use. **Makes the p
 
 <img src="docs/images/app-prompt.png" width="720" alt="The prompt screen with a description typed in, the Photo and 3D render choices, a menu for each model, and a round Create button">
 
-While a picture is being made, the window travels through a landscape from sunset into night and back to morning. During an edit, dabs of paint cross your picture. If your system is set to reduce motion, only the light over the landscape changes.
+While a picture is being made, the window travels through a landscape from sunset into night and back to morning. During an edit, your picture stays in view and a line moves along the strip below it. If your system is set to reduce motion, only the light over the landscape changes.
 
 ### 3. Edit it
 
