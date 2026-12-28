@@ -39,7 +39,7 @@ version="$(node -p "require('$root/package.json').version")"
 run_with=(env)
 builder() { # name, electron-builder arguments
   local name=$1; shift
-  ( cd "$work/app" && "${run_with[@]}" npx --no-install electron-builder --publish never -c.directories.output="$work/$name" "$@" ) \
+  ( cd "$work/app" && "${run_with[@]}" npx --no-install electron-builder --publish never -c.toolsets.nsis=1.2.1 -c.directories.output="$work/$name" "$@" ) \
     > "$out/$name.log" 2>&1 || { tail -40 "$out/$name.log" >&2; echo "FAILED: $name, see $out/$name.log" >&2; return 1; }
 }
 

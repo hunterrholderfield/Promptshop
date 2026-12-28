@@ -27,7 +27,7 @@ electronFuses:
 
 toolsets:
   appimage: 1.0.3 # static runtime: does not need libfuse2, which current Ubuntu lacks
-  nsis: 1.2.1
+  nsis: 0.0.0 # the stable one. 1.2.1 is a beta that cannot pass quoted text when it runs on Windows
   winCodeSign: 1.1.0
 
 win:
