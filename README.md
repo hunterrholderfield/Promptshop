@@ -21,7 +21,7 @@ Background Generator is a desktop app that opens on a prompt. Connect the AI mod
 
 | | |
 |:---:|:---:|
-| <img src="docs/images/sample-skye.jpg" alt="A white cottage behind a dry stone wall on Skye, with low sun breaking through rain clouds"> | <img src="docs/images/sample-night-market.jpg" alt="A cook at a night market stall under bare bulbs, with steam rising from a griddle"> |
+| <img src="docs/images/sample-skye.jpg" width="430" alt="A white cottage behind a dry stone wall on Skye, with low sun breaking through rain clouds"> | <img src="docs/images/sample-night-market.jpg" width="430" alt="A cook at a night market stall under bare bulbs, with steam rising from a griddle"> |
 | A croft on Skye after rain | A night market just after rain |
 
 Both were made with Z-Image-Turbo, the free model that the app can run on your own computer. The night market is a small test picture.

@@ -76,7 +76,7 @@ describe('GNOME family', () => {
       assert.equal(uri, set['org.gnome.desktop.background picture-uri-dark'])
       assert.equal(set['org.gnome.desktop.background picture-options'], "'zoom'")
       assert.match(uri, /^'file:\/\/\/[^' ]+'$/)
-      assert.equal(fileURLToPath(uri.slice(1, -1)), TRICKY)
+      assert.equal(fileURLToPath(uri.slice(1, -1), { windows: false }), TRICKY)
     })
   }
 
@@ -124,7 +124,7 @@ describe('KDE Plasma', () => {
     const desktops = [1, 2].map(() => ({ config: {}, writeConfig(k, v) { this.config[k] = v } }))
     new Function('desktops', script)(() => desktops)
     for (const d of desktops) {
-      assert.equal(fileURLToPath(d.config.Image), TRICKY)
+      assert.equal(fileURLToPath(d.config.Image, { windows: false }), TRICKY)
       assert.equal(d.config.FillMode, 2)
       assert.equal(d.wallpaperPlugin, 'org.kde.image')
     }
