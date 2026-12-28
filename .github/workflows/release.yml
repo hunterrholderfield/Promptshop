@@ -1,5 +1,6 @@
 # Builds the packages on each system's own machine.
-# Push a tag such as v1.2.0 to get a draft release, or start it by hand to get only the files.
+# Publish a release with a new tag such as v1.2.0 and the files are added to it. A tag pushed on its own gets a draft
+# release. Started by hand, it only builds the files.
 #
 # Signing is optional. Without these secrets the packages are simply unsigned (macOS: signed ad hoc).
 #   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD                        Developer ID Application certificate, .p12 as base64
@@ -105,11 +106,14 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Draft a release
+      - name: Add the files to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           cd packages
           sha256sum -- * > SHA256SUMS
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Background Generator $TAG" --generate-notes -- *
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "Background Generator $TAG" --generate-notes
+          gh release upload "$TAG" --clobber -- *
