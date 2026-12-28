@@ -16,7 +16,7 @@ and a ChatGPT-plan sign-in is text only, so those two are director-only.
 | `src/providers/` | One adapter for each AI service |
 | `src/local/` | The free engine that runs on your own computer |
 | `src/desktop/` | Fits the picture to the screen and sets it as the background |
-| `src/ui/` | The window |
+| `src/ui/` | The window. `motion.js` draws what moves while a picture is being made |
 | `build/`, `electron-builder.yml` | Icons and packaging |
 
 ## Provider registry: `src/providers/index.js`

@@ -50,7 +50,7 @@ button { cursor: pointer; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 3px; }
 
-#stage { position: relative; height: 100%; display: grid; grid-template-rows: 56vh minmax(0, 1fr); transition: grid-template-rows var(--move); }
+#stage { position: relative; z-index: 2; height: 100%; display: grid; grid-template-rows: 56vh minmax(0, 1fr); transition: grid-template-rows var(--move); }
 [data-view="loading"] #stage { visibility: hidden; }
 [data-view="connect"] #stage, [data-view="provider"] #stage, [data-view="history"] #stage { grid-template-rows: 23vh minmax(0, 1fr); }
 
@@ -93,9 +93,7 @@ button { cursor: pointer; }
 body:not([data-view="prompt"]) #create { display: none; }
 #sun-window { position: absolute; right: var(--gutter); bottom: 0; width: 7.25rem; height: 7.25rem; overflow: hidden; }
 #sun { width: 100%; height: 100%; border-radius: 50%; background: var(--sun); translate: 0 78%; }
-body:not([data-view="working"]):not([data-first]) #sun-window { display: none; }
-[data-view="working"] #sun { animation: sun 9s ease-in-out infinite; }
-@keyframes sun { 0%, 100% { translate: 0 50%; } 30% { translate: 0 8%; } 72% { translate: 0 88%; } }
+body:not([data-first]) #sun-window { display: none; }
 
 /* Buttons and fields */
 .plain { background: none; border: 0; padding: .3rem 0; text-align: left; text-decoration: underline; text-decoration-color: var(--field-edge); text-decoration-thickness: 1px; text-underline-offset: .22em; }
@@ -166,15 +164,19 @@ progress { appearance: none; display: block; width: 100%; height: .6rem; border:
 progress::-webkit-progress-bar { background: var(--rule); }
 progress::-webkit-progress-value { background: var(--ink); }
 
-/* Working */
-.stage-line { display: flex; gap: 1.25rem; align-items: baseline; padding-right: 9rem; }
+/* Working: a moving landscape (motion.js) takes the sky, and the words move below it */
+#motion { position: fixed; inset: 0; width: 100%; height: 68vh; }
+[data-view="edit"] #motion { height: 100%; z-index: 1; }
+[data-view="working"] #stage { grid-template-rows: 68vh minmax(0, 1fr); }
+[data-view="working"] #sky { visibility: hidden; }
+.stage-line { display: flex; gap: 1.25rem; align-items: baseline; }
 .stage-line h1 { min-width: 0; }
+.stage-line .btn { margin-left: auto; }
+.asked { margin-top: .5rem; -webkit-line-clamp: 3; }
 .elapsed { font-size: 1.5rem; line-height: 1.2; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.brief-actions { margin-top: 1.1rem; }
 .brief { margin: 1.4rem 0; }
 .brief h2 { margin-bottom: .25rem; }
 .brief p { max-width: 74ch; font-size: 1.06rem; line-height: 1.5; white-space: pre-line; }
-.working { display: flex; flex-direction: column; min-height: 100%; }
 
 /* History */
 .items { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.5rem 1.25rem; }
@@ -235,5 +237,4 @@ progress::-webkit-progress-value { background: var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important; animation: none !important; }
-  [data-view="working"] #sun { translate: 0 50%; }
 }

@@ -1,3 +1,5 @@
+import { journey, repaint } from './motion.js';
+
 // Only a plain browser lacks window.bg; the packaged app never reaches this import.
 if (!window.bg) await import('./mock.js');
 
@@ -7,6 +9,7 @@ const body = document.body;
 const promptEl = $('prompt');
 const content = $('content');
 const picture = $('picture');
+const motion = $('motion');
 
 const EXAMPLES = [
   'A laundromat at 2 am, one dryer still turning, rain on the front window',
@@ -51,6 +54,7 @@ const say = (text) => { $('live').textContent = ''; requestAnimationFrame(() => 
 const provider = (id) => state.providers.find((p) => p.id === id);
 const modelsOf = (p, role) => (role === 'painter' ? p.paintModels : p.directModels) || [];
 const canPaint = () => Boolean(state.painter);
+const paintsHere = () => state.painter?.provider === 'local';
 const rolesInUse = (p) => ['painter', 'director'].filter((role) => state[role]?.provider === p.id);
 
 function modelName(role) {
@@ -68,6 +72,7 @@ function clock(seconds) {
 }
 
 function show(name, nodes, focus) {
+  const wasEditing = view === 'edit';
   leave();
   leave = () => {};
   onInstall = () => {};
@@ -78,6 +83,8 @@ function show(name, nodes, focus) {
   body.toggleAttribute('data-first', !canPaint());
   promptEl.readOnly = name === 'working';
   if (name !== 'result' && name !== 'edit') { picture.hidden = true; picture.removeAttribute('src'); }
+  // A new picture rises over the last frame of the journey, so that frame stays up behind it.
+  motion.hidden = name !== 'working' && !(name === 'result' && !motion.hidden && !wasEditing);
   const opener = $('history-open');
   opener.hidden = name !== 'prompt' || !state.items.length;
   opener.textContent = `Previous backgrounds (${state.items.length})`;
@@ -550,9 +557,10 @@ async function create() {
     bg.cancel();
     showPrompt();
   } });
-  show('working', h('div', { className: 'working' }, h('div', { className: 'stage-line' }, title, elapsed), h('div', { className: 'row brief-actions' }, cancel), brief), cancel);
+  show('working', h('div', {}, h('div', { className: 'stage-line' }, title, elapsed, cancel), h('p', { className: 'words asked soft', text: prompt }), brief), cancel);
+  const stopMotion = journey(motion, { busy: paintsHere() });
   const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
-  leave = () => clearInterval(tick);
+  leave = () => { clearInterval(tick); stopMotion(); };
   onProgress = (e) => {
     if (e.message && e.message !== title.textContent) title.textContent = e.message;
     if (e.brief) { words.textContent = e.brief; brief.hidden = false; }
@@ -701,8 +709,10 @@ async function applyEdit(base, change) {
   show('edit', h('div', { className: 'bar' },
     h('div', { className: 'about' }, title, h('p', { className: 'words state soft', text: change })),
     h('div', { className: 'row' }, elapsed, cancel)), cancel);
+  motion.hidden = false;
+  const stopMotion = repaint(motion, picture, { busy: paintsHere() });
   const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
-  leave = () => clearInterval(tick);
+  leave = () => { clearInterval(tick); stopMotion(); };
   onProgress = (e) => { if (e.message && e.message !== title.textContent) title.textContent = e.message; };
   try {
     const made = await makeOne(() => bg.edit({ id: base.id, change }), () => cancelled);

@@ -30,9 +30,9 @@ Both were made with Z-Image-Turbo, the free model that the app can run on your o
 
 | System | File |
 |---|---|
-| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-win-arm64.exe) |
-| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-mac-x64.dmg) |
-| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.1/Promptshop-0.2.1-linux-x86_64.AppImage) |
+| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-win-arm64.exe) |
+| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-mac-x64.dmg) |
+| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.2/Promptshop-0.2.2-linux-x86_64.AppImage) |
 
 Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/background-generator/releases/latest).
 
@@ -60,6 +60,8 @@ Type what you want to see, choose **Photo** or **3D render**, and click **Create
 The two menus below your description show which models are in use. **Makes the picture** and **Writes the scene** switch at once when you pick another. Click **Manage connections** to connect another service, change a key or disconnect one.
 
 <img src="docs/images/app-prompt.png" width="720" alt="The prompt screen with a description typed in, the Photo and 3D render choices, a menu for each model, and a round Create button">
+
+While a picture is being made, the window travels through a landscape from sunset into night and back to morning. During an edit, dabs of paint cross your picture. If your system is set to reduce motion, only the light over the landscape changes.
 
 ### 3. Edit it
 
@@ -114,7 +116,7 @@ Still stuck? [Open an issue](https://github.com/hunterrholderfield/background-ge
 
 ## Project status
 
-This is an early release (0.2.1). The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
+This is an early release (0.2.2). The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
 
 ## For developers
 
