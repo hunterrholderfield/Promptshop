@@ -30,9 +30,9 @@ Both were made with Z-Image-Turbo, the free model that the app can run on your o
 
 | System | File |
 |---|---|
-| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-win-arm64.exe) |
-| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-mac-x64.dmg) |
-| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.0.0/Promptshop-2.0.0-linux-x86_64.AppImage) |
+| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-win-arm64.exe) |
+| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-mac-x64.dmg) |
+| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-linux-x86_64.AppImage) |
 
 Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/background-generator/releases/latest).
 
@@ -75,6 +75,12 @@ Click **Edit picture** and say what should change, such as *make it night* or *t
 
 Click **Set as background**, or **Save** to keep the picture as a file. Earlier pictures stay under **Previous backgrounds**.
 
+## Updates
+
+When a new version is out, an **Update** button appears at the top of the window. Click it once: the app downloads the new version, installs it and starts again. Your pictures, keys and connections stay. If a picture is being made, the app waits until you click **Restart to update**.
+
+The button is there from version 2.1.0 on. If you have an older version, [download](#download) the new one once by hand.
+
 ## Supported models
 
 A picture takes up to two steps. A chat model can first turn your words into a detailed scene, which is optional. An image model then makes the picture, which is required. The same image model makes your edits, and each edit is billed like a new picture.
@@ -101,6 +107,7 @@ Claude does not make images, and signing in with a ChatGPT plan only gives the a
 - Keys stay on your computer and are only sent to the service they belong to.
 - Keys are encrypted with your system's own protection. If a Linux system has none, the app tells you.
 - Your prompts go straight to the services you connect. With **This computer** and no chat model, they never leave your machine.
+- The app asks GitHub for the latest version when it starts and every six hours. It sends nothing about you or your pictures.
 
 ## If something goes wrong
 
@@ -118,7 +125,7 @@ Still stuck? [Open an issue](https://github.com/hunterrholderfield/background-ge
 
 ## Project status
 
-The current version is 2.0.0. The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
+The current version is 2.1.0. The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
 
 ## For developers
 

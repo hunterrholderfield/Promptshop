@@ -20,12 +20,23 @@ Use `mac-arm64` for Apple silicon (M1 and later) and `mac-x64` for Intel.
 3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Promptshop and click **Open Anyway**.
 4. Confirm, and enter your password if you are asked.
 
-You do this once for each version you install. Holding Control and choosing Open no longer gets past this warning on macOS 15 and later. macOS may also ask if the app can use its keychain entry. That is where the key that protects your API keys is kept.
+You do this once for each version you download yourself. Holding Control and choosing Open no longer gets past this warning on macOS 15 and later. macOS may also ask if the app can use its keychain entry. That is where the key that protects your API keys is kept.
 
 ## Linux
 
 - **Debian, Ubuntu and relatives:** `sudo apt install ./Promptshop-*-amd64.deb`, or the `arm64` one.
 - **Others:** make the AppImage executable with `chmod +x` and run it. It does not need FUSE 2. Where the system does not allow apps to create sandboxes, as in Ubuntu 24.04 and later, the AppImage runs without Chromium's sandbox. The deb package does not have this problem.
+
+## Updating
+
+From version 2.1.0 on, the app shows an **Update** button when there is a new release. It checks every download against the checksum that GitHub lists for the release before it installs anything.
+
+- **Windows:** the installer runs without a window and starts the app again.
+- **macOS:** the app replaces itself, so keep it in your Applications folder. It cannot do that while it runs from the disk image or from Downloads, and then the button opens the download page instead. macOS may ask once more if the app can use its keychain entry.
+- **Debian and Ubuntu:** your system asks for your password, because the package is installed for the whole computer.
+- **AppImage:** the file is replaced where it is and keeps its name, even if that name holds an older version number.
+
+If the app cannot replace itself, it says so and links to the download.
 
 ## Setting the background
 

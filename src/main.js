@@ -9,6 +9,7 @@ import * as image from './desktop/image.js'
 import { setWallpaper } from './desktop/wallpaper.js'
 import { openStore } from './store.js'
 import { edit, generate } from './generate.js'
+import { createUpdater } from './update.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const page = pathToFileURL(path.join(here, 'ui', 'index.html')).href
@@ -22,8 +23,9 @@ const formerData = path.join(app.getPath('appData'), 'Background Generator')
 if (process.env.PROMPTSHOP_DATA) app.setPath('userData', path.resolve(process.env.PROMPTSHOP_DATA))
 else if (existsSync(path.join(formerData, 'settings.json')) || existsSync(path.join(formerData, 'engine'))) app.setPath('userData', formerData)
 
-let window, store
-const jobs = { connect: null, install: null, generate: null }
+let window, store, updater
+const CHECK_EVERY = 6 * 60 * 60 * 1000
+const jobs = { connect: null, install: null, generate: null, update: null }
 const say = (message) => new ProviderError('failed', message)
 const send = (event, data) => { if (window && !window.isDestroyed()) window.webContents.send(event, data) }
 
@@ -81,6 +83,7 @@ async function state() {
     providers: list, local: await local.status(),
     director: s.director === 'none' ? null : s.director, painter: s.painter,
     screens: screens(), items: store.items().map(forWindow), keysProtected: store.keysProtected,
+    update: updater?.view() ?? null,
   }
 }
 
@@ -200,6 +203,14 @@ const actions = {
   reveal: (id) => shell.showItemInFolder(store.file(need(id).id)),
   async remove(id) { store.removeItem(String(id)); return state() },
   async openKeyPage(id) { const url = byId[id]?.keyUrl; if (url) await shell.openExternal(url) },
+
+  downloadUpdate: () => job('update', 'The update is already being downloaded.', (signal) => updater.download(signal)),
+  installUpdate: () => job('update', 'The update is already being installed.', async () => {
+    if (jobs.connect || jobs.install || jobs.generate) throw say('Something is still running. Update when it is done.')
+    await updater.install()
+    app.quit()
+  }),
+  async openRelease() { const url = updater?.page(); if (url) await shell.openExternal(url) },
 }
 
 ipcMain.handle('bg', async (event, name, arg) => {
@@ -241,6 +252,11 @@ function start() {
   Menu.setApplicationMenu(process.platform === 'darwin'
     ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null)
   open()
+  if (app.isPackaged) {
+    updater = createUpdater({ version: app.getVersion(), dir: path.join(app.getPath('userData'), 'updates'), fetch: (...a) => net.fetch(...a), onChange: (u) => send('update', u) })
+    updater.check()
+    setInterval(() => updater.check(), CHECK_EVERY)
+  }
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
