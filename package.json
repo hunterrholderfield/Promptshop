@@ -1,7 +1,7 @@
 {
-  "name": "background-generator",
-  "productName": "Background Generator",
-  "version": "0.1.0",
+  "name": "promptshop",
+  "productName": "Promptshop",
+  "version": "0.2.0",
   "description": "Describe a place. Get a photorealistic desktop background.",
   "author": "Hunter",
   "license": "Apache-2.0",

@@ -30,6 +30,7 @@ let running = null;       // the generation in flight, including one being cance
 let onInstall = () => {}; // set by whichever view shows the download
 let onProgress = () => {};
 let leave = () => {};     // cleanup for the current view
+let resume = null;        // where Models goes back to, when that is not the prompt
 
 /* ---------- helpers ---------- */
 
@@ -75,7 +76,7 @@ function show(name, nodes, focus) {
   body.classList.remove('idle');
   body.toggleAttribute('data-first', !canPaint());
   promptEl.readOnly = name === 'working';
-  if (name !== 'result') { picture.hidden = true; picture.removeAttribute('src'); }
+  if (name !== 'result' && name !== 'edit') { picture.hidden = true; picture.removeAttribute('src'); }
   const opener = $('history-open');
   opener.hidden = name !== 'prompt' || !state.items.length;
   opener.textContent = `Previous backgrounds (${state.items.length})`;
@@ -164,6 +165,14 @@ function modelSelect(role, id) {
   return select;
 }
 
+/** Leaves the model screens for wherever they were opened from. */
+function finishModels() {
+  if (!resume) return showPrompt();
+  const back = resume;
+  resume = null;
+  return back();
+}
+
 function showModels(note) {
   const title = h('h1', { tabIndex: -1, text: 'Models' });
   const status = h('p', { role: 'status', text: typeof note === 'string' ? note : '' });
@@ -183,7 +192,7 @@ function showModels(note) {
   painter.addEventListener('change', save('painter', painter));
   director.addEventListener('change', save('director', director));
   show('connect', [
-    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: () => showPrompt() })),
+    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: finishModels })),
     h('div', { className: 'choices' },
       h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), painter),
       h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), director)),
@@ -197,7 +206,7 @@ function showModels(note) {
 async function afterConnect(id, wasReady) {
   await fillChoices();
   const p = provider(id);
-  if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return showPrompt(); }
+  if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return finishModels(); }
   showConnect(canPaint() ? `${p.name} is connected.` : null);
 }
 
@@ -451,6 +460,7 @@ function modelsLabel() {
 }
 
 function showPrompt() {
+  resume = null;
   if (!canPaint()) return showConnect();
   if (!state.screens.some((s) => s.id === screenId)) screenId = (state.screens.find((s) => s.primary) || state.screens[0])?.id;
 
@@ -504,14 +514,8 @@ async function create() {
     if (e.brief) { words.textContent = e.brief; brief.hidden = false; }
   };
   try {
-    // The main process makes one picture at a time, so let a cancelled one wind down first.
-    await running?.catch(() => {});
-    if (cancelled) return;
-    running = bg.generate({ prompt, look, screenId });
-    const made = await running;
-    state = await bg.state();
-    if (cancelled) return;
-    await showResult(made);
+    const made = await makeOne(() => bg.generate({ prompt, look, screenId }), () => cancelled);
+    if (made) await showResult(made);
   } catch (error) {
     if (cancelled) return;
     problem = messageOf(error);
@@ -519,16 +523,34 @@ async function create() {
   }
 }
 
+/** The main process makes one picture at a time, so let a cancelled one wind down first. -> Item, or null when cancelled */
+async function makeOne(start, cancelled) {
+  await running?.catch(() => {});
+  if (cancelled()) return null;
+  running = start();
+  const made = await running;
+  state = await bg.state();
+  return cancelled() ? null : made;
+}
+
 /* ---------- result ---------- */
 
-async function showResult(next) {
-  item = next;
-  picture.alt = `Background made from: ${item.prompt}`;
-  picture.src = item.url;
-  // Decode first so the reveal shows the picture and not a blank window.
-  const broken = await picture.decode().then(() => false, () => true);
+const caption = (it) => it.change || it.prompt;
 
-  const status = h('p', { className: 'words state soft', role: 'status', text: broken ? 'This picture could not be opened. The file may have been moved or deleted.' : `${item.width} × ${item.height}, ${item.look === 'render' ? '3D render' : 'photo'}` });
+/** Puts a picture behind the strip. Decodes first, so the reveal shows it and not a blank window. -> true when it opened */
+function hang(it) {
+  picture.alt = it.change ? `Background made from: ${it.prompt}. Edited: ${it.change}` : `Background made from: ${it.prompt}`;
+  picture.src = it.url;
+  return picture.decode().then(() => true, () => false);
+}
+
+/** `after` is the edited version, when this is the picture it was made from. */
+async function showResult(next, { after } = {}) {
+  item = next;
+  const broken = !(await hang(item));
+  const before = state.items.find((i) => i.id === item.parent);
+
+  const status = h('p', { className: 'words state soft', role: 'status', text: broken ? 'This picture could not be opened. The file may have been moved or deleted.' : `${item.width} × ${item.height}, ${item.look === 'render' ? '3D render' : 'photo'}${item.change ? ', edited' : ''}` });
   const tell = (text, kind) => { status.className = `words state ${kind}`; status.textContent = text; status.title = text; };
   const act = (button, during, work) => async () => {
     if (button().disabled) return;
@@ -539,7 +561,7 @@ async function showResult(next) {
     button().focus({ preventScroll: true });
   };
   const id = item.id;
-  const about = h('div', { className: 'about', tabIndex: -1 }, h('p', { className: 'words', text: item.prompt, title: item.prompt }), status);
+  const about = h('div', { className: 'about', tabIndex: -1 }, h('p', { className: 'words', text: caption(item), title: caption(item) }), status);
   const set = h('button', { type: 'button', className: 'btn main', text: 'Set as background', disabled: broken, onclick: act(() => set, 'Setting your background', async () => {
     await bg.setWallpaper(id);
     tell('Done. This is your desktop background now.', 'done');
@@ -552,8 +574,11 @@ async function showResult(next) {
     about,
     h('div', { className: 'row' },
       h('button', { type: 'button', className: 'plain', text: 'New', 'aria-label': 'New background', onclick: () => { promptEl.value = ''; showPrompt(); } }),
-      h('button', { type: 'button', className: 'plain', text: 'Edit description', onclick: () => { promptEl.value = item.prompt; look = item.look || look; showPrompt(); } }),
+      h('button', { type: 'button', className: 'plain', text: 'Reuse description', onclick: () => { promptEl.value = item.prompt; look = item.look || look; showPrompt(); } }),
       state.items.length > 1 && h('button', { type: 'button', className: 'plain', text: 'Previous', 'aria-label': 'Previous backgrounds', onclick: showHistory }),
+      after && h('button', { type: 'button', className: 'plain', text: 'See after', onclick: () => showResult(after) }),
+      !after && before && h('button', { type: 'button', className: 'plain', text: 'See before', onclick: () => showResult(before, { after: next }) }),
+      h('button', { type: 'button', className: 'btn', text: 'Edit picture', disabled: broken, onclick: () => showEdit(next) }),
       save, set)), about);
   picture.hidden = broken;
   if (broken) picture.removeAttribute('src');
@@ -576,6 +601,68 @@ async function showResult(next) {
   leave = () => { clearTimeout(timer); events.forEach((name) => removeEventListener(name, wake)); };
 }
 
+/* ---------- editing ---------- */
+
+/** Asks for a change with the picture still in view. */
+async function showEdit(base, { text = '', error = '' } = {}) {
+  resume = null;
+  if (!canPaint()) { resume = () => showEdit(base, { text }); return showConnect(); }
+  item = base;
+  if (picture.hidden || !picture.src) await hang(base);
+  const field = h('textarea', { id: 'change', rows: 1, maxLength: 2000, value: text, placeholder: 'Make it early morning, with fog on the ground', 'aria-describedby': 'change-note' });
+  const problemEl = h('p', { className: 'bad', role: 'alert', text: error });
+  const redraws = provider(state.painter.provider)?.redraws;
+  const form = h('form', { className: 'bar change', onsubmit: (event) => {
+    event.preventDefault();
+    const change = field.value.trim();
+    if (!change) { problemEl.textContent = 'Say what should change first.'; return field.focus(); }
+    applyEdit(base, change);
+  } },
+  h('div', { className: 'about' },
+    h('label', { htmlFor: 'change', text: 'What should change?' }), field, problemEl,
+    h('p', { className: 'soft note', id: 'change-note' },
+      redraws ? 'This computer repaints the scene, so small details can shift. ' : 'The rest of the picture is kept. ',
+      'Your original stays in Previous. ',
+      h('button', { type: 'button', className: 'plain', text: `Edited by ${modelName('painter')}`, onclick: () => {
+        const typed = field.value;
+        showConnect();
+        resume = () => showEdit(base, { text: typed });
+      } }))),
+  h('div', { className: 'row' },
+    h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => showResult(base) }),
+    h('button', { type: 'submit', className: 'btn main', text: 'Make the change' })));
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+  });
+  show('edit', form, field);
+  picture.hidden = false;
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+async function applyEdit(base, change) {
+  let cancelled = false;
+  const started = Date.now();
+  const title = h('p', { className: 'words', role: 'status', text: 'Starting' });
+  const elapsed = h('span', { className: 'soft clock', text: '0:00', role: 'timer', 'aria-live': 'off', 'aria-label': 'Time so far' });
+  const cancel = h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => {
+    cancelled = true;
+    bg.cancel();
+    showEdit(base, { text: change });
+  } });
+  show('edit', h('div', { className: 'bar' },
+    h('div', { className: 'about' }, title, h('p', { className: 'words state soft', text: change })),
+    h('div', { className: 'row' }, elapsed, cancel)), cancel);
+  const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
+  leave = () => clearInterval(tick);
+  onProgress = (e) => { if (e.message && e.message !== title.textContent) title.textContent = e.message; };
+  try {
+    const made = await makeOne(() => bg.edit({ id: base.id, change }), () => cancelled);
+    if (made) await showResult(made);
+  } catch (error) {
+    if (!cancelled) showEdit(base, { text: change, error: messageOf(error) });
+  }
+}
+
 /* ---------- history ---------- */
 
 function showHistory() {
@@ -584,7 +671,7 @@ function showHistory() {
   const card = (it) => {
     const li = h('li', { className: 'item' },
       h('button', { type: 'button', className: 'open', onclick: () => showResult(it) },
-        h('img', { src: it.thumbUrl, alt: '', loading: 'lazy' }), h('span', { className: 'words', text: it.prompt })),
+        h('img', { src: it.thumbUrl, alt: '', loading: 'lazy' }), h('span', { className: 'words', text: it.change ? `Edited: ${it.change}` : it.prompt })),
       confirmRow('Delete', 'Delete this picture?', () => h('button', { type: 'button', className: 'plain bad', text: 'Delete', onclick: async (event) => {
         event.currentTarget.disabled = true;
         try {
@@ -629,7 +716,9 @@ $('history-open').addEventListener('click', showHistory);
 addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.isComposing) return;
   if (view === 'provider') showConnect();
-  else if (view === 'history' || (view === 'connect' && canPaint())) showPrompt();
+  else if (view === 'connect' && canPaint()) finishModels();
+  else if (view === 'history') showPrompt();
+  else if (view === 'edit') [...content.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')?.click();
 });
 bg.on('progress', (e) => onProgress(e));
 bg.on('install', (e) => { if (install) { install = e; onInstall(); } });

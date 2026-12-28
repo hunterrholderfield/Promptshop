@@ -16,6 +16,7 @@ const GB = 1e9;
 const MIN_RAM = 7 * 2 ** 30; // an "8 GB" computer reports a little less than 8
 const SPARE_DISK = 1.5 * GB; // room to unpack the engine, plus some air
 export const STEPS = 8;
+export const EDIT_STRENGTH = 0.7;
 
 const real = () => ({
   dir: null,
@@ -341,7 +342,7 @@ export function explain({ tail = '', code, signal, spawnError } = {}) {
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
-async function paint(_creds, { prompt, width, height, signal, onStatus = () => {} }) {
+async function paint(_creds, { prompt, source, width, height, signal, onStatus = () => {} }) {
   const e = need();
   const id = randomUUID();
   const work = path.join(e.dir, 'tmp', id);
@@ -355,13 +356,15 @@ async function paint(_creds, { prompt, width, height, signal, onStatus = () => {
     if (!running.size) await rm(path.join(e.dir, 'tmp'), { recursive: true, force: true });
     await mkdir(work, { recursive: true });
     await writeFile(path.join(work, 'prompt.txt'), plainPrompt(prompt));
+    const init = source && (source.mime === 'image/png' ? 'in.png' : 'in.jpg');
+    if (init) await writeFile(path.join(work, init), source.data);
     const seed = randomInt(2 ** 31 - 1);
 
     let error;
     for (const [i, { spec, gpu }] of ways.entries()) {
       if (i) onStatus('The graphics card could not finish this. Trying again on the processor, which is slower');
       const size = chooseSize(width, height, { totalmem: e.totalmem, gpu });
-      const r = await run(spec, engineArgs(spec, { gpu, seed, ...size, rel: `tmp/${id}` }), {
+      const r = await run(spec, engineArgs(spec, { gpu, seed, init, ...size, rel: `tmp/${id}` }), {
         signal,
         onText: progressReader(onStatus, { slow: !gpu }),
       });
@@ -382,7 +385,7 @@ async function paint(_creds, { prompt, width, height, signal, onStatus = () => {
   }
 }
 
-export function engineArgs(spec, { gpu, seed, width, height, rel }) {
+export function engineArgs(spec, { gpu, seed, init, width, height, rel }) {
   const w = need().weights;
   const tile = (gpu ? 768 : 512) / spec.tileUnit;
   return [
@@ -392,6 +395,8 @@ export function engineArgs(spec, { gpu, seed, width, height, rel }) {
     '--prompt-file', `${rel}/prompt.txt`,
     '--output', `${rel}/out.png`,
     '--width', String(width), '--height', String(height),
+    // An edit starts from the picture with most of its detail turned to noise, so the layout stays.
+    ...(init ? ['--init-img', `${rel}/${init}`, '--strength', String(EDIT_STRENGTH)] : []),
     '--steps', String(STEPS), '--cfg-scale', '1', '--sampling-method', 'euler',
     '--seed', String(seed),
     '--vae-tiling', '--vae-tile-size', `${tile}x${tile}`,
@@ -408,6 +413,7 @@ export const localProvider = {
   tagline: 'Free and private. Paints on your own computer after one download.',
   auth: 'local',
   can: { direct: false, paint: true },
+  redraws: true, // its model paints from a full description, it does not follow instructions about a picture
   async verify() {
     const s = await status();
     if (!s.installed) throw fail('unsupported', s.reason ?? 'The picture maker is not downloaded yet.');

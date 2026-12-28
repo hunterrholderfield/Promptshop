@@ -22,6 +22,15 @@ export function fitToScreen(buffer, width, height) {
   return { data: image.toPNG({ scaleFactor: 1 }), width, height }
 }
 
+/** A copy to send along with an edit: JPEG, and no more pixels than the services look at. */
+export function forEditing(buffer, maxPixels = 4_000_000) {
+  let image = read(buffer)
+  const { width, height } = image.getSize()
+  const scale = Math.sqrt(maxPixels / (width * height))
+  if (scale < 1) image = image.resize({ width: Math.floor(width * scale), height: Math.floor(height * scale), quality: 'best' })
+  return { data: image.toJPEG(93), mime: 'image/jpeg' }
+}
+
 /** The largest centred part of the source that has the target's shape. */
 export function coverCrop(fromWidth, fromHeight, width, height) {
   const scale = Math.min(fromWidth / width, fromHeight / height)

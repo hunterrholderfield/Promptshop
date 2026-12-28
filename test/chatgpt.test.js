@@ -65,7 +65,7 @@ test('first sign-in registers this app and checks everything', async () => {
   const { tokens, account } = await signIn(b)
   const q = b.query
   assert.equal(q.get('client_id'), 'dynamic_agent_client')
-  assert.equal(q.get('agent_name_hint'), 'Background Generator')
+  assert.equal(q.get('agent_name_hint'), 'Promptshop')
   assert.match(q.get('ext_agent_host_id'), /^urn:uuid:/)
   assert.match(q.get('redirect_uri'), /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/)
   assert.equal(q.get('scope'), 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct')

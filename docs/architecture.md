@@ -29,9 +29,11 @@ export const providers = [ProviderDef]
   can: { direct: bool, paint: bool },
   verify(creds, {signal}) -> { directModels:[{id,name}], paintModels:[{id,name}] },   // best first; throws ProviderError
   direct?(creds, { model, system, user, signal }) -> string,
-  paint?(creds, { model, prompt, width, height, signal, onStatus }) -> { data: Buffer, mime: 'image/png'|'image/jpeg' }
+  redraws?: bool,                 // its painter needs a full description for an edit, not an instruction
+  paint?(creds, { model, prompt, source?, width, height, signal, onStatus }) -> { data: Buffer, mime: 'image/png'|'image/jpeg' }
 } 
 creds = { key?, baseUrl?, tokens? }   // plain values, already decrypted
+source = { data: Buffer, mime } is the picture to change, for an edit. Throw 'unsupported' if the model cannot take one.
 width/height = the screen's real pixels. The adapter picks the largest supported size at the nearest aspect
 ratio (the app crops and resizes to the exact pixels afterwards). Never return webp. */
 export class ProviderError extends Error { code: 'auth'|'quota'|'blocked'|'network'|'unsupported'|'aborted'|'failed' }
@@ -58,6 +60,7 @@ export function stop()                                    // kill any running en
 export async function setWallpaper(absPath, { platform, env, run }?) -> void   // throws Error with a plain message
 // src/desktop/image.js  (uses electron nativeImage; no native modules)
 export function fitToScreen(buffer, width, height) -> { data: Buffer /*PNG*/, width, height }  // cover-crop, high quality resize
+export function forEditing(buffer) -> { data: Buffer /*JPEG, up to 4 megapixels*/, mime }
 export function thumbnail(buffer, width) -> Buffer /*JPEG*/
 ```
 
@@ -70,6 +73,7 @@ disconnect(provider) -> State
 choose({ director?: {provider, model}|null, painter?: {provider, model} }) -> State
 installLocal() -> State ; cancelInstall() ; removeLocal() -> State
 generate({ prompt, look: 'photo'|'render', screenId }) -> Item     // one at a time
+edit({ id, change }) -> Item           // a new item made from an old one. Shares the one-at-a-time rule and cancel()
 cancel() -> void
 setWallpaper(itemId) -> void ; saveAs(itemId) -> path|null ; reveal(itemId) ; remove(itemId) -> State
 openKeyPage(providerId) -> void
@@ -82,5 +86,6 @@ State = {
   screens: [{ id, label, width, height, primary }],
   items: [Item], keysProtected: bool   // false when the OS has no keychain
 }
-Item = { id, prompt, brief, look, width, height, createdAt, painter, director, url, thumbUrl }  // url: bgfile://... usable in <img>
+Item = { id, prompt, change?, parent?, brief,   // change and parent (an item id) are set on edits. brief always describes the whole picture
+          look, width, height, createdAt, painter, director, url, thumbUrl }  // url: bgfile://... usable in <img>
 ```

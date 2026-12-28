@@ -319,6 +319,17 @@ test('tile size is in the unit each engine release expects', () => {
 
 // ---------- painting with the fake engine
 
+test('an edit starts from the picture', noWindows, async () => {
+  setup();
+  await install();
+  await paint('a lake in snow', { source: { data: Buffer.from('old picture'), mime: 'image/jpeg' } });
+  const args = JSON.parse(await readFile(path.join(dir, 'last-args.json'), 'utf8'));
+  assert.match(args[args.indexOf('--init-img') + 1], /^tmp\/.+\/in\.jpg$/);
+  assert.equal(args[args.indexOf('--strength') + 1], '0.7');
+  await paint('a lake');
+  assert.ok(!JSON.parse(await readFile(path.join(dir, 'last-args.json'), 'utf8')).includes('--init-img'));
+});
+
 test('paints on the graphics card, reports steps, cleans up', noWindows, async () => {
   setup();
   await assert.rejects(paint('a lake'), isCode('unsupported')); // not downloaded yet

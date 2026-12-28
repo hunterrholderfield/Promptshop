@@ -89,14 +89,15 @@ export const blockedText = (name) => `${name} declined this picture under its co
  * One HTTP exchange with a time limit, user stop, safe retries and plain errors.
  * retry 'safe'     read-only or free to repeat: also retries 5xx and dropped connections
  * retry 'unsent'   may cost money: retries only when the server refused it (429) or never got it
+ * upload           a FormData body, for the few services that take files
  * read             async (response) => value; defaults to JSON
  */
 export async function request(url, {
-  name, billing, method = 'GET', headers = {}, json, form, secrets = [], signal, timeout = 30_000, retry = method === 'GET' ? 'safe' : 'unsent',
+  name, billing, method = 'GET', headers = {}, json, form, upload, secrets = [], signal, timeout = 30_000, retry = method === 'GET' ? 'safe' : 'unsent',
   read, onError, redirect = 'error', tries = 3,
 }) {
   if (Object.values(headers).some((v) => /[^\x20-\x7e]/.test(v))) throw badKey(name)
-  const body = json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined
+  const body = json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : upload
   const type = json !== undefined ? 'application/json' : form ? 'application/x-www-form-urlencoded' : undefined
   for (let attempt = 1; ; attempt++) {
     if (signal?.aborted) throw stopped()
@@ -138,6 +139,9 @@ export function asImage(data, name) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { data: b, mime: 'image/jpeg' }
   throw new ProviderError('unsupported', `${name} sent a picture in a format this app cannot use. Choose another model.`)
 }
+
+/** A picture to edit, as text that fits in a JSON request. */
+export const dataUrl = (picture) => `data:${picture.mime};base64,${picture.data.toString('base64')}`
 
 export function imageFromBase64(b64, name) {
   return asImage(Buffer.from(String(b64).replace(/^data:[^,]*,/, ''), 'base64'), name)

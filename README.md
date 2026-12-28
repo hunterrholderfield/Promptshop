@@ -2,7 +2,7 @@
 
 <img src="build/icons/128x128.png" width="88" alt="">
 
-# Background Generator
+# Promptshop
 
 **Describe a place. Get a photorealistic desktop background.**
 
@@ -15,7 +15,7 @@
 
 </div>
 
-Background Generator is a desktop app that opens on a prompt. Connect the AI model you want to use, type what you would like to see, and set the result as your background with one click. Every picture is fitted to the exact size of your screen.
+Promptshop is a desktop app that opens on a prompt. Connect the AI model you want to use, type what you would like to see, and set the result as your background with one click. Every picture is fitted to the exact size of your screen.
 
 ## Made from a prompt
 
@@ -30,9 +30,9 @@ Both were made with Z-Image-Turbo, the free model that the app can run on your o
 
 | System | File |
 |---|---|
-| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-win-arm64.exe) |
-| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-mac-x64.dmg) |
-| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.1.0/BackgroundGenerator-0.1.0-linux-x86_64.AppImage) |
+| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-win-arm64.exe) |
+| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-mac-x64.dmg) |
+| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v0.2.0/Promptshop-0.2.0-linux-x86_64.AppImage) |
 
 Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/background-generator/releases/latest).
 
@@ -59,13 +59,19 @@ Type what you want to see, choose **Photo** or **3D render**, and click **Create
 
 <img src="docs/images/app-prompt.png" width="720" alt="The prompt screen with a description typed in, the Photo and 3D render choices, and a round Create button">
 
-### 3. Set it as your background
+### 3. Edit it
+
+Click **Edit picture** and say what should change, such as *make it night* or *take out the fence*. The app sends the picture you are looking at along with your words, so the rest of the scene stays. Use **See before** and **See after** to compare, and edit again as often as you like. The original is always kept.
+
+<img src="docs/images/app-edit.jpg" width="720" alt="A finished picture of a cottage with a strip below it that asks what should change">
+
+### 4. Set it as your background
 
 Click **Set as background**, or **Save** to keep the picture as a file. Earlier pictures stay under **Previous backgrounds**.
 
 ## Supported models
 
-A picture takes up to two steps. A chat model can first turn your words into a detailed scene, which is optional. An image model then makes the picture, which is required.
+A picture takes up to two steps. A chat model can first turn your words into a detailed scene, which is optional. An image model then makes the picture, which is required. The same image model makes your edits, and each edit is billed like a new picture.
 
 | Service | Writes the scene | Makes the picture | How you connect |
 |---|:---:|:---:|---|
@@ -96,6 +102,8 @@ Claude does not make images, and signing in with a ChatGPT plan only gives the a
 |---|---|
 | Windows or macOS will not open the app | Follow the [installation guide](docs/installing.md). |
 | You connected Claude or ChatGPT and it asks for another model | Those only write the scene. Connect a service that makes pictures too. |
+| It says the model cannot change an existing picture | Some models on OpenRouter and on your own server only make new pictures. Choose another under **Models**. |
+| Edits on **This computer** change small details | Its model repaints the scene from your picture instead of following an instruction. An online service keeps more of the original. |
 | A key is refused | Check that the key is complete and that billing is turned on in your account with that service. |
 | **This computer** is very slow | It needs a graphics card or an Apple silicon Mac to be quick. An online service is faster on other computers. |
 | The background does not change on Linux | See [which desktops are supported](docs/installing.md#setting-the-background), or use **Save** and set it by hand. |
@@ -104,7 +112,7 @@ Still stuck? [Open an issue](https://github.com/hunterrholderfield/background-ge
 
 ## Project status
 
-This is an early release (0.1.0). The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
+This is an early release (0.2.0). The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
 
 ## For developers
 
@@ -125,7 +133,7 @@ The on-device option uses [stable-diffusion.cpp](https://github.com/leejet/stabl
 
 ## License
 
-Background Generator is open source under the [Apache License 2.0](LICENSE). You can use, change and share it, including commercially.
+Promptshop is open source under the [Apache License 2.0](LICENSE). You can use, change and share it, including commercially.
 
 If you share it or something built from it, you must keep the credit in the [NOTICE](NOTICE) file:
 

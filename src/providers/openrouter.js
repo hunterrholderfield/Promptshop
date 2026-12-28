@@ -1,6 +1,6 @@
 import { ProviderError } from './errors.js'
 import { endpoints } from './endpoints.js'
-import { request, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
+import { request, dataUrl, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
 import { nearestAspect } from './sizes.js'
 import { rank, niceName } from './models.js'
 import { chatCompletions } from './chat.js'
@@ -16,7 +16,7 @@ const DIRECT = [/^anthropic\/claude-opus-[\d.]+$/, /^openai\/gpt-[\d.]+-sol$/, /
 const ASPECTS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']
 const TIERS = ['4K', '2K', '1.5K', '1K']
 
-const options = (creds, signal) => ({ name, billing, signal, secrets: [creds.key], headers: { authorization: `Bearer ${creds.key}`, 'x-title': 'Background Generator' } })
+const options = (creds, signal) => ({ name, billing, signal, secrets: [creds.key], headers: { authorization: `Bearer ${creds.key}`, 'x-title': 'Promptshop' } })
 let abilities = new Map() // model id -> supported_parameters
 
 async function imageModels(creds, signal) {
@@ -52,17 +52,19 @@ export const openrouter = {
     return chatCompletions(endpoints.openrouter, { ...options(creds, signal), model, system, user })
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus }) {
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus }) {
     if (!abilities.has(model)) await imageModels(creds, signal)
     const can = abilities.get(model) ?? {}
+    if (source && !can.input_references) throw new ProviderError('unsupported', 'This model cannot change an existing picture. Choose another model for pictures, such as GPT Image, Gemini or FLUX.')
     const allowed = (key) => can[key]?.values
     const tier = allowed('resolution') ? TIERS.find((t) => allowed('resolution').includes(t)) : undefined
     const format = ['png', 'jpeg'].find((f) => (allowed('output_format') ?? []).includes(f))
-    onStatus?.('OpenRouter is making your picture. This can take a few minutes.')
+    onStatus?.(`OpenRouter is ${source ? 'changing' : 'making'} your picture. This can take a few minutes.`)
     const res = await request(`${endpoints.openrouter}/images`, {
       ...options(creds, signal), method: 'POST', timeout: PAINT_TIMEOUT,
       json: {
         model, prompt, aspect_ratio: nearestAspect(width, height, allowed('aspect_ratio') ?? ASPECTS) ?? '16:9',
+        ...(source ? { input_references: [{ type: 'image_url', image_url: { url: dataUrl(source) } }] } : {}),
         ...(tier ? { resolution: tier } : {}), ...(format ? { output_format: format } : {}),
       },
     })

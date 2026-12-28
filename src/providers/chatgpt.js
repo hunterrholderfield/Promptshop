@@ -200,9 +200,9 @@ async function listen(state, port) {
     const url = new URL(req.url, 'http://127.0.0.1')
     const reply = (status, title, text) => res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', connection: 'close' }).end(page(title, text))
     if (req.method !== 'GET' || url.pathname !== CALLBACK) return reply(404, 'Nothing here', 'You can close this tab.')
-    if (url.searchParams.get('state') !== state) return reply(400, 'This sign-in link is not valid', 'Go back to Background Generator and start again.')
+    if (url.searchParams.get('state') !== state) return reply(400, 'This sign-in link is not valid', 'Go back to Promptshop and start again.')
     const ok = url.searchParams.has('code') && !url.searchParams.has('error')
-    reply(200, ok ? 'Almost done' : 'Sign-in was not finished', 'You can close this tab and go back to Background Generator.')
+    reply(200, ok ? 'Almost done' : 'Sign-in was not finished', 'You can close this tab and go back to Promptshop.')
     settle(url.searchParams)
   })
   const open = (p) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', () => { server.off('error', reject); resolve() }) })
@@ -227,7 +227,7 @@ async function signIn({ openExternal, signal, previous = remembered, port = 1455
   try {
     const query = new URLSearchParams({
       client_id: known?.client_id ?? FIRST_CLIENT,
-      ...(known ? { ...(known.id_token ? { id_token_hint: known.id_token } : {}), ...(known.email ? { login_hint: known.email } : {}) } : { agent_name_hint: 'Background Generator' }),
+      ...(known ? { ...(known.id_token ? { id_token_hint: known.id_token } : {}), ...(known.email ? { login_hint: known.email } : {}) } : { agent_name_hint: 'Promptshop' }),
       ext_agent_host_id: hostId, response_type: 'code', redirect_uri: server.redirect, scope: SCOPE, resource: RESOURCE,
       state, nonce, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     })

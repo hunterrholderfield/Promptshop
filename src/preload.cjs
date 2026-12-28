@@ -6,7 +6,7 @@ const call = (name) => async (arg) => {
   return answer.value
 }
 const names = ['state', 'connect', 'cancelConnect', 'disconnect', 'choose', 'installLocal', 'cancelInstall', 'removeLocal',
-  'generate', 'cancel', 'setWallpaper', 'saveAs', 'reveal', 'remove', 'openKeyPage']
+  'generate', 'edit', 'cancel', 'setWallpaper', 'saveAs', 'reveal', 'remove', 'openKeyPage']
 
 contextBridge.exposeInMainWorld('bg', {
   ...Object.fromEntries(names.map((n) => [n, call(n)])),

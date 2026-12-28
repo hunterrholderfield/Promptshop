@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell } from 'electron'
-import { copyFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { copyFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { providers, ProviderError } from './providers/index.js'
@@ -7,7 +8,7 @@ import * as local from './local/index.js'
 import * as image from './desktop/image.js'
 import { setWallpaper } from './desktop/wallpaper.js'
 import { openStore } from './store.js'
-import { generate } from './generate.js'
+import { edit, generate } from './generate.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const page = pathToFileURL(path.join(here, 'ui', 'index.html')).href
@@ -15,8 +16,11 @@ const byId = Object.fromEntries(providers.map((p) => [p.id, p]))
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bgfile', privileges: { standard: true, secure: true } }])
 app.commandLine.appendSwitch('disable-component-update') // no background calls to Google
-// Tests use a folder of their own.
-if (process.env.BACKGROUND_GENERATOR_DATA) app.setPath('userData', path.resolve(process.env.BACKGROUND_GENERATOR_DATA))
+// Tests use a folder of their own. The app was called Background Generator until 0.2.0, and people who had it keep
+// that folder: it holds their pictures, the key that unlocks their saved keys, and the 7 GB on-device model.
+const formerData = path.join(app.getPath('appData'), 'Background Generator')
+if (process.env.PROMPTSHOP_DATA) app.setPath('userData', path.resolve(process.env.PROMPTSHOP_DATA))
+else if (existsSync(path.join(formerData, 'settings.json')) || existsSync(path.join(formerData, 'engine'))) app.setPath('userData', formerData)
 
 let window, store
 const jobs = { connect: null, install: null, generate: null }
@@ -69,7 +73,7 @@ const forWindow = (item) => ({ ...item, url: `bgfile://library/${item.id}.png`, 
 async function state() {
   const s = store.settings
   const list = await Promise.all(providers.map(async (p) => ({
-    id: p.id, name: p.name, tagline: p.tagline, auth: p.auth, keyHint: p.keyHint, can: p.can,
+    id: p.id, name: p.name, tagline: p.tagline, auth: p.auth, keyHint: p.keyHint, can: p.can, redraws: Boolean(p.redraws),
     connected: await connected(p.id), account: s.connections[p.id]?.account,
     directModels: await modelsOf(p.id, 'director'), paintModels: await modelsOf(p.id, 'painter'),
   })))
@@ -165,12 +169,27 @@ const actions = {
       painter: store.settings.painter, director: director && store.settings.director,
     }, made.data, made.thumb))
   }),
+  /** Changes a finished picture. The original stays, and the new one remembers it as its parent. */
+  edit: ({ id, change }) => job('generate', 'A background is already being made.', async (signal) => {
+    const item = need(id)
+    change = change?.trim().slice(0, 2000)
+    if (!change) throw say('Say what should change first.')
+    const painter = role(store.settings.painter)
+    if (!painter) throw say('Connect a model that makes pictures first.')
+    const director = painter.def.redraws ? role(store.settings.director) : null
+    const picture = await readFile(store.file(item.id)).catch(() => { throw say('This picture could not be opened. The file may have been moved or deleted.') })
+    const made = await edit({ item, picture, change, director, painter, image, signal, onProgress: (p) => send('progress', p) })
+    return forWindow(store.addItem({
+      prompt: item.prompt, change, parent: item.id, brief: made.brief, look: item.look, width: item.width, height: item.height,
+      painter: store.settings.painter, director: director && store.settings.director,
+    }, made.data, made.thumb))
+  }),
   cancel: () => jobs.generate?.abort(),
 
   setWallpaper: (id) => setWallpaper(store.file(need(id).id)),
   async saveAs(id) {
     const item = need(id)
-    const name = item.prompt.replace(/[^\p{L}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Background'
+    const name = (item.change ? `${item.change} ${item.prompt}` : item.prompt).replace(/[^\p{L}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Background'
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
       defaultPath: path.join(app.getPath('pictures'), `${name}.png`), filters: [{ name: 'PNG picture', extensions: ['png'] }],
     })
@@ -195,7 +214,7 @@ ipcMain.handle('bg', async (event, name, arg) => {
 
 function open() {
   window = new BrowserWindow({
-    width: 1200, height: 800, minWidth: 860, minHeight: 600, show: false, title: 'Background Generator',
+    width: 1200, height: 800, minWidth: 860, minHeight: 600, show: false, title: 'Promptshop',
     icon: process.platform === 'linux' ? path.join(here, 'ui', 'icon.png') : undefined,
     webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   })
@@ -212,7 +231,7 @@ function start() {
     available: safeStorage.isEncryptionAvailable() && !['basic_text', 'unknown'].includes(backend),
     encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b),
   })
-  local.configure({ dir: process.env.BACKGROUND_GENERATOR_ENGINE || path.join(app.getPath('userData'), 'engine'), fetch: (...a) => net.fetch(...a) })
+  local.configure({ dir: process.env.PROMPTSHOP_ENGINE || path.join(app.getPath('userData'), 'engine'), fetch: (...a) => net.fetch(...a) })
   session.defaultSession.setSpellCheckerEnabled(false) // it would fetch dictionaries from Google
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   protocol.handle('bgfile', (request) => {
@@ -230,5 +249,5 @@ else {
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
   app.on('activate', () => { if (!window && store) open() })
   app.on('before-quit', () => { for (const j of Object.values(jobs)) j?.abort(); local.stop() })
-  app.whenReady().then(start).catch((e) => { dialog.showErrorBox('Background Generator could not start', e.message); app.exit(1) })
+  app.whenReady().then(start).catch((e) => { dialog.showErrorBox('Promptshop could not start', e.message); app.exit(1) })
 }

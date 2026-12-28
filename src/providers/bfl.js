@@ -33,10 +33,12 @@ export const bfl = {
     return { directModels: [], paintModels: MODELS }
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus, pollEvery = 1000 }) {
-    onStatus?.('FLUX is making your picture.')
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus, pollEvery = 1000 }) {
+    onStatus?.(`FLUX is ${source ? 'changing' : 'making'} your picture.`)
+    const base64 = source?.data.toString('base64')
+    const input = !source ? {} : /^flux-3/.test(model) ? { images: [base64] } : { input_image: base64 }
     const job = await request(`${endpoints.bfl}/${encodeURIComponent(model)}`, {
-      ...options(creds, signal), method: 'POST', timeout: 60_000, json: { prompt, ...sizeFor(model, width, height), output_format: 'png' },
+      ...options(creds, signal), method: 'POST', timeout: source ? 180_000 : 60_000, json: { prompt, ...input, ...sizeFor(model, width, height), output_format: 'png' },
     })
     if (!trusted(job.polling_url, endpoints.bfl, 'bfl.ai')) throw new ProviderError('failed', 'Black Forest Labs sent an unexpected address, so the app stopped. Try again.')
     for (const end = Date.now() + PAINT_TIMEOUT; Date.now() < end;) {

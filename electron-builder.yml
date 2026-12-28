@@ -1,7 +1,7 @@
-appId: com.backgroundgenerator.app
-productName: Background Generator
+appId: com.backgroundgenerator.app # the app's former name. Changing it would install a second copy beside the old one
+productName: Promptshop
 copyright: Copyright © 2026 Hunter
-artifactName: BackgroundGenerator-${version}-${os}-${arch}.${ext}
+artifactName: Promptshop-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
   buildResources: build
@@ -63,16 +63,17 @@ mac:
 
 linux:
   icon: build/icons
-  executableName: background-generator
+  executableName: promptshop
   category: Graphics
   synopsis: Describe a place. Get a photorealistic desktop background.
-  maintainer: Background Generator <noreply@backgroundgenerator.invalid>
+  maintainer: Promptshop <noreply@promptshop.invalid>
   target:
     - target: AppImage
       arch: [x64, arm64]
     - target: deb
       arch: [x64, arm64]
 deb:
+  fpm: ['--replaces=background-generator', '--conflicts=background-generator'] # the package's name before 0.2.0
   packageCategory: graphics
   priority: optional
   depends: # what Electron links to. The t64 names are those of Ubuntu 24.04 and Debian 13 and later.
@@ -87,5 +88,5 @@ deb:
     - xdg-utils
 
 extraMetadata:
-  desktopName: background-generator.desktop
+  desktopName: promptshop.desktop
   homepage: about:blank # Debian packages need one. The release workflow puts the repository address here.

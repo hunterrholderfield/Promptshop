@@ -1,6 +1,6 @@
 import { ProviderError } from './errors.js'
 import { endpoints } from './endpoints.js'
-import { request, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
+import { request, dataUrl, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
 import { nearestAspect } from './sizes.js'
 import { rank, toModels } from './models.js'
 import { chatCompletions } from './chat.js'
@@ -34,13 +34,14 @@ export const xai = {
     return chatCompletions(endpoints.xai, { ...options(creds, signal), model, system, user })
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus }) {
-    onStatus?.('Grok is making your picture.')
-    const res = await request(`${endpoints.xai}/images/generations`, {
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus }) {
+    onStatus?.(`Grok is ${source ? 'changing' : 'making'} your picture.`)
+    const res = await request(`${endpoints.xai}/images/${source ? 'edits' : 'generations'}`, {
       ...options(creds, signal), method: 'POST', timeout: PAINT_TIMEOUT,
       json: {
         model, prompt, n: 1, aspect_ratio: nearestAspect(width, height, ASPECTS), resolution: '2k', response_format: 'b64_json',
-        ...(/^grok-imagine-image-2/.test(model) ? { quality: 'medium' } : {}), // its best setting; other models reject it
+        ...(source ? { image: { type: 'image_url', url: dataUrl(source) } } : {}),
+        ...(!source && /^grok-imagine-image-2/.test(model) ? { quality: 'medium' } : {}), // its best setting; other models and edits do not take it
       },
     })
     const image = res.data?.[0]

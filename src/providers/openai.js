@@ -1,6 +1,6 @@
 import { ProviderError } from './errors.js'
 import { endpoints } from './endpoints.js'
-import { request, imageFromBase64, blockedText, PAINT_TIMEOUT, MINUTE } from './http.js'
+import { request, dataUrl, imageFromBase64, blockedText, PAINT_TIMEOUT, MINUTE } from './http.js'
 import { fitSize } from './sizes.js'
 import { rank, toModels } from './models.js'
 import { declinedText, needText } from './chat.js'
@@ -56,13 +56,13 @@ export const openai = {
     return needText(parts.filter((p) => p.type === 'output_text').map((p) => p.text).join(''), name)
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus }) {
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus }) {
     const limits = { multiple: 16, maxEdge: 3840, maxRatio: 3 }
-    const paintAt = (size) => request(`${endpoints.openai}/images/generations`, {
+    const paintAt = (size) => request(`${endpoints.openai}/images/${source ? 'edits' : 'generations'}`, {
       ...options(creds, signal), method: 'POST', timeout: PAINT_TIMEOUT,
-      json: { model, prompt, size: `${size.width}x${size.height}`, quality: 'high', output_format: 'png' },
+      json: { model, prompt, ...(source ? { images: [{ image_url: dataUrl(source) }] } : {}), size: `${size.width}x${size.height}`, quality: 'high', output_format: 'png' },
     })
-    onStatus?.('OpenAI is making your picture. This can take a few minutes.')
+    onStatus?.(`OpenAI is ${source ? 'changing' : 'making'} your picture. This can take a few minutes.`)
     let res
     try {
       res = await paintAt(fitSize(width, height, { ...limits, maxPixels: 3840 * 2160 }))

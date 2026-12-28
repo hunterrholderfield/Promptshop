@@ -108,6 +108,16 @@ window.bg = {
     state.items.unshift(made);
     return made;
   },
+  async edit({ id, change }) {
+    const step = () => wait(pace, (stop) => { abort = stop; });
+    emit('progress', { stage: 'painting', message: 'Image model A is changing your picture' });
+    await step();
+    if (change === 'fail') throw new Error('This model cannot change an existing picture. Choose another model for pictures.');
+    const from = state.items.find((i) => i.id === id);
+    const made = { ...makeItem(state.items.length + 11, from.prompt, from.look), change, parent: id, createdAt: new Date().toISOString() };
+    state.items.unshift(made);
+    return made;
+  },
   cancel: async () => abort?.(),
   setWallpaper: () => wait(pace / 2),
   saveAs: async () => '/home/you/Pictures/laundromat.png',
