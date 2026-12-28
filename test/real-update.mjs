@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
@@ -36,8 +39,21 @@ async function until(what, seconds, test) {
   throw new Error(`Waited ${seconds} seconds for: ${what}`)
 }
 
+// GitHub allows few requests an hour without an account, and these machines share their addresses with many others. So
+// the app's question goes through this relay, which passes it on with the workflow's token and returns the real answer.
+const dir = mkdtempSync(path.join(os.tmpdir(), 'relay-'))
+const [key, cert] = ['key.pem', 'cert.pem'].map((f) => path.join(dir, f))
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=api.github.com', '-keyout', key, '-out', cert], { stdio: 'ignore' })
+const relay = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, async (req, res) => {
+  const answer = await fetch(`https://api.github.com${req.url}`, { headers: { authorization: `Bearer ${process.env.GH_TOKEN}` } })
+  console.log(`relay: ${req.url} ${answer.status}`)
+  res.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text())
+}).listen(0, '127.0.0.1')
+await once(relay, 'listening')
+
 const before = installed()
-const app = spawn(exe, [`--remote-debugging-port=${PORT}`], { stdio: 'inherit' })
+const app = spawn(exe, [`--remote-debugging-port=${PORT}`, '--ignore-certificate-errors',
+  `--host-resolver-rules=MAP api.github.com:443 127.0.0.1:${relay.address().port}`], { stdio: 'inherit', env: { ...process.env, GH_TOKEN: '' } })
 const browser = await until('the app', 60, () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`))
 const page = await until('the window', 30, () => browser.contexts()[0].pages()[0])
 const button = page.locator('#update .btn')
