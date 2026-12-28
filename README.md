@@ -104,7 +104,7 @@ Still stuck? [Open an issue](https://github.com/hunterrholderfield/background-ge
 
 ## Project status
 
-This is an early release (0.1.0). It has been tested from prompt to finished picture on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from Windows, macOS and real service accounts are very welcome.
+This is an early release (0.1.0). The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
 
 ## For developers
 
