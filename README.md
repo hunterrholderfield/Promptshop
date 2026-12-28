@@ -61,7 +61,9 @@ The two menus below your description show which models are in use. **Makes the p
 
 <img src="docs/images/app-prompt.png" width="720" alt="The prompt screen with a description typed in, the Photo and 3D render choices, a menu for each model, and a round Create button">
 
-While a picture is being made, the window travels through a landscape from sunset into night and back to morning. During an edit, your picture stays in view and a line moves along the strip below it. If your system is set to reduce motion, only the light over the landscape changes.
+While a picture is being made, the window shows one long day that loops: birds over the hills, a man fishing below the mountains, a campfire, a night train, a sailing boat and hot air balloons. Each new picture starts at the next place. During an edit, your picture stays in view and a line moves along the strip below it. If your system is set to reduce motion, the places stand still and only the light changes.
+
+<img src="docs/images/app-making.jpg" width="720" alt="The app while it makes a picture: a man fishing from a jetty at dusk, with the status, a timer and a Cancel button below">
 
 ### 3. Edit it
 
