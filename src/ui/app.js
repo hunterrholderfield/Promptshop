@@ -51,6 +51,7 @@ const say = (text) => { $('live').textContent = ''; requestAnimationFrame(() => 
 const provider = (id) => state.providers.find((p) => p.id === id);
 const modelsOf = (p, role) => (role === 'painter' ? p.paintModels : p.directModels) || [];
 const canPaint = () => Boolean(state.painter);
+const rolesInUse = (p) => ['painter', 'director'].filter((role) => state[role]?.provider === p.id);
 
 function modelName(role) {
   const chosen = state[role];
@@ -106,7 +107,7 @@ async function fillChoices() {
 /* ---------- connecting ---------- */
 
 function providerButton(p) {
-  const tag = p.connected ? 'Connected' : p.can.paint ? 'Makes pictures' : 'Writes the scene only';
+  const tag = rolesInUse(p).length ? 'In use' : p.connected ? 'Connected' : p.can.paint ? 'Makes pictures' : 'Writes the scene only';
   return h('li', {}, h('button', { type: 'button', className: 'provider', 'data-provider': p.id, onclick: () => showProvider(p.id) },
     h('span', { className: 'name', text: p.name }),
     h('span', { className: p.connected ? 'tag on' : 'tag', text: tag }),
@@ -152,16 +153,32 @@ function showPainterStep(writer) {
   ], title);
 }
 
-function modelSelect(role, id) {
+function modelOptions(role) {
   const chosen = state[role];
-  const select = h('select', { id });
-  if (role === 'director') select.append(h('option', { value: '', text: 'Nothing. Use my words as they are', selected: !chosen }));
+  const options = [];
+  if (role === 'director') options.push(h('option', { value: '', text: 'Nothing. Use my words as they are', selected: !chosen }));
   for (const p of ordered().filter((q) => q.connected && modelsOf(q, role).length)) {
-    select.append(h('optgroup', { label: p.name }, modelsOf(p, role).map((m) => h('option', {
+    options.push(h('optgroup', { label: p.name }, modelsOf(p, role).map((m) => h('option', {
       value: JSON.stringify({ provider: p.id, model: m.id }), text: `${m.name} (${p.name})`,
       selected: chosen?.provider === p.id && chosen.model === m.id,
     }))));
   }
+  return options;
+}
+
+/** A menu that switches the model as soon as one is picked. `tell(text, failed)` reports how it went. */
+function modelSelect(role, id, tell, changed = () => {}) {
+  const select = h('select', { id }, modelOptions(role));
+  select.addEventListener('change', async () => {
+    try {
+      state = await bg.choose({ [role]: select.value ? JSON.parse(select.value) : null });
+      tell(role === 'director' && !state.director ? 'Your words are used as they are.' : `Now using ${modelName(role)}.`, false);
+      changed();
+    } catch (error) {
+      select.replaceChildren(...modelOptions(role));
+      tell(messageOf(error), true);
+    }
+  });
   return select;
 }
 
@@ -174,31 +191,24 @@ function finishModels() {
 }
 
 function showModels(note) {
-  const title = h('h1', { tabIndex: -1, text: 'Models' });
+  const title = h('h1', { tabIndex: -1, text: 'Models and connections' });
   const status = h('p', { role: 'status', text: typeof note === 'string' ? note : '' });
-  const painter = modelSelect('painter', 'painter');
-  const director = modelSelect('director', 'director');
-  const save = (role, select) => async () => {
-    try {
-      state = await bg.choose({ [role]: select.value ? JSON.parse(select.value) : null });
-      status.className = '';
-      status.textContent = 'Saved.';
-    } catch (error) {
-      status.className = 'bad';
-      status.textContent = messageOf(error);
-      select.replaceChildren(...modelSelect(role, 'tmp').childNodes);
-    }
-  };
-  painter.addEventListener('change', save('painter', painter));
-  director.addEventListener('change', save('director', director));
+  const tell = (text, failed) => { status.className = failed ? 'bad' : ''; status.textContent = text; };
+  // The menus and the list say the same thing, so a change in one is shown in the other.
+  const connections = h('ul', { className: 'providers short' });
+  const list = () => connections.replaceChildren(...ordered().filter((p) => p.connected).map((p) => providerButton(p)));
+  list();
+  const others = ordered().filter((p) => !p.connected);
   show('connect', [
     h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: finishModels })),
     h('div', { className: 'choices' },
-      h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), painter),
-      h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), director)),
+      h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), modelSelect('painter', 'painter', tell, list)),
+      h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), modelSelect('director', 'director', tell, list))),
     status,
-    h('h2', { text: 'Connections' }),
-    h('ul', { className: 'providers short' }, ordered().map((p) => providerButton(p))),
+    h('h2', { text: 'Your connections' }),
+    connections,
+    others.length > 0 && h('h2', { className: 'more-head', text: 'Connect another' }),
+    others.length > 0 && h('ul', { className: 'providers short' }, others.map((p) => providerButton(p))),
   ], title);
 }
 
@@ -207,17 +217,40 @@ async function afterConnect(id, wasReady) {
   await fillChoices();
   const p = provider(id);
   if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return finishModels(); }
-  showConnect(canPaint() ? `${p.name} is connected.` : null);
+  if (!canPaint()) return showConnect();
+  showProvider(id);
+  say(`${p.name} is connected.`);
 }
 
-function showProvider(id) {
+/** What a connected service is doing now, with a button for each job it could take over. */
+function useRows(p) {
+  const jobs = [['painter', 'Makes your pictures', 'Use for pictures'], ['director', 'Writes your scenes', 'Use to write the scene']];
+  const error = h('p', { className: 'bad', role: 'alert' });
+  const rows = jobs.filter(([role]) => modelsOf(p, role).length).map(([role, now, offer]) => {
+    if (state[role]?.provider === p.id) return h('p', {}, h('strong', { text: 'In use. ' }), `${now} with ${modelName(role)}.`);
+    const button = h('button', { type: 'button', className: role === 'painter' ? 'btn main' : 'btn', text: offer, onclick: async () => {
+      button.disabled = true;
+      try {
+        state = await bg.choose({ [role]: { provider: p.id, model: modelsOf(p, role)[0].id } });
+        finishModels();
+        say(`Now using ${modelName(role)}.`);
+      } catch (e) { error.textContent = messageOf(e); button.disabled = false; }
+    } });
+    return h('div', { className: 'row' }, button, state[role] && h('span', { className: 'soft', text: `instead of ${modelName(role)}` }));
+  });
+  return rows.length > 0 && h('div', { className: 'form uses' }, rows, error);
+}
+
+/** `renew` asks for a new key or sign-in while the present one goes on working. */
+function showProvider(id, { renew = false } = {}) {
   const p = provider(id);
-  const title = h('h1', { tabIndex: -1, text: p.auth === 'local' ? 'Make pictures on this computer' : p.connected ? p.name : p.auth === 'endpoint' ? 'Connect your own server' : `Connect ${p.name}` });
-  const back = h('button', { type: 'button', className: 'plain', text: 'Back', onclick: () => showConnect() });
+  const ready = p.connected && !renew;
+  const title = h('h1', { tabIndex: -1, text: p.auth === 'local' ? 'Make pictures on this computer' : renew ? `Change how ${p.name} is connected` : p.connected ? p.name : p.auth === 'endpoint' ? 'Connect your own server' : `Connect ${p.name}` });
+  const back = h('button', { type: 'button', className: 'plain', text: 'Back', onclick: () => (renew ? showProvider(id) : showConnect()) });
   const head = h('div', { className: 'panel-head' }, h('div', {}, title, (p.can.paint || p.connected) && h('p', { className: 'soft', text: p.tagline })), back);
-  const form = p.auth === 'local' ? localForm(p) : p.connected ? connectedForm(p) : p.auth === 'oauth' ? oauthForm(p) : keyForm(p);
+  const form = p.auth === 'local' ? localForm(p) : ready ? connectedForm(p) : p.auth === 'oauth' ? oauthForm(p) : keyForm(p);
   openProvider = id;
-  show('provider', [head, form.node], form.focus || title);
+  show('provider', [head, ready && useRows(p), form.node], form.focus || title);
   leave = form.leave || leave;
   onInstall = form.onInstall || onInstall;
 }
@@ -241,8 +274,11 @@ function connectedForm(p) {
       showConnect(canPaint() ? `${p.name} is disconnected.` : null);
     } catch (e) { error.textContent = messageOf(e); drop.disabled = false; }
   } });
+  const renew = h('button', { type: 'button', className: 'btn', onclick: () => showProvider(p.id, { renew: true }),
+    text: p.auth === 'oauth' ? 'Use a different account' : p.auth === 'endpoint' ? 'Change address or key' : 'Use a different key' });
   return { node: h('div', { className: 'form' },
-    h('p', { text: p.account ? `Signed in as ${p.account.email || p.account}.` : 'Connected and ready to use.' }), error, drop) };
+    h('p', { text: p.account ? `Signed in as ${p.account.email || p.account}.` : 'Connected and ready to use.' }), error,
+    h('div', { className: 'row' }, renew, drop)) };
 }
 
 /** Shared by key, endpoint and browser sign-in: runs connect and reports back in place. */
@@ -452,11 +488,9 @@ function confirmRow(label, question, makeYes) {
 
 /* ---------- prompt ---------- */
 
-function modelsLabel() {
-  const painter = modelName('painter');
-  const director = modelName('director');
+function installLabel() {
   const pct = install ? installPercent() : null;
-  return `Picture by ${painter}. ${director ? `Scene written by ${director}.` : 'Your words are used as written.'}${pct === null ? '' : ` Downloading the on-device model, ${pct}%.`}`;
+  return pct === null ? '' : `Downloading the on-device model, ${pct}%.`;
 }
 
 function showPrompt() {
@@ -471,13 +505,19 @@ function showPrompt() {
     ? h('select', { 'aria-label': 'Screen', onchange: (e) => { screenId = state.screens[e.target.selectedIndex].id; } },
       state.screens.map((s) => h('option', { text: `${s.label}, ${s.width} × ${s.height}`, selected: s.id === screenId })))
     : state.screens[0] && h('span', { className: 'soft', text: `${state.screens[0].width} × ${state.screens[0].height}` });
-  const models = h('button', { type: 'button', className: 'plain soft models', text: modelsLabel(), onclick: () => showConnect() });
+  const download = h('p', { className: 'soft', text: installLabel() });
+  const failed = h('p', { className: 'bad', role: 'alert' });
+  const tell = (text, bad) => { failed.textContent = bad ? text : ''; if (!bad) say(text); };
+  const models = h('div', { className: 'makers' },
+    h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), modelSelect('painter', 'painter', tell)),
+    h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), modelSelect('director', 'director', tell)),
+    h('button', { type: 'button', className: 'btn', text: 'Manage connections', onclick: () => showModels() }));
 
   show('prompt', [
     problem && h('div', { className: 'problem', role: 'alert' }, h('p', { className: 'bad', text: problem }),
       h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn main', text: 'Try again', onclick: create }))),
     h('div', { className: 'settings' }, lookSet, screen),
-    models,
+    models, failed, download,
     !problem && h('h2', { className: 'examples-head', text: 'Or start from one of these' }),
     !problem && h('ul', { className: 'examples' }, EXAMPLES.map((text) => h('li', {}, h('button', { type: 'button', text, onclick: () => {
       promptEl.value = text;
@@ -486,7 +526,11 @@ function showPrompt() {
     } })))),
   ], promptEl);
   promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
-  onInstall = () => { models.textContent = modelsLabel(); };
+  onInstall = () => {
+    download.textContent = installLabel();
+    // The engine can finish while this view is open, and is then one more model to pick.
+    if (!install) for (const role of ['painter', 'director']) $(role).replaceChildren(...modelOptions(role));
+  };
 }
 
 /* ---------- working ---------- */
@@ -611,7 +655,12 @@ async function showEdit(base, { text = '', error = '' } = {}) {
   if (picture.hidden || !picture.src) await hang(base);
   const field = h('textarea', { id: 'change', rows: 1, maxLength: 2000, value: text, placeholder: 'Make it early morning, with fog on the ground', 'aria-describedby': 'change-note' });
   const problemEl = h('p', { className: 'bad', role: 'alert', text: error });
-  const redraws = provider(state.painter.provider)?.redraws;
+  const keeps = h('span');
+  const explain = () => {
+    keeps.textContent = provider(state.painter.provider)?.redraws ? 'This computer repaints the scene, so other things in it can change too. ' : 'The rest of the picture is kept. ';
+  };
+  explain();
+  const tell = (text, failed) => { problemEl.textContent = failed ? text : ''; if (!failed) say(text); };
   const form = h('form', { className: 'bar change', onsubmit: (event) => {
     event.preventDefault();
     const change = field.value.trim();
@@ -620,13 +669,13 @@ async function showEdit(base, { text = '', error = '' } = {}) {
   } },
   h('div', { className: 'about' },
     h('label', { htmlFor: 'change', text: 'What should change?' }), field, problemEl,
-    h('p', { className: 'soft note', id: 'change-note' },
-      redraws ? 'This computer repaints the scene, so other things in it can change too. ' : 'The rest of the picture is kept. ',
-      'Your original stays in Previous. ',
-      h('button', { type: 'button', className: 'plain', text: `Edited by ${modelName('painter')}`, onclick: () => {
+    h('p', { className: 'soft note', id: 'change-note' }, keeps, 'Your original stays in Previous.'),
+    h('div', { className: 'row maker' },
+      h('label', { htmlFor: 'painter', text: 'Changed by' }), modelSelect('painter', 'painter', tell, explain),
+      h('button', { type: 'button', className: 'plain', text: 'Manage connections', onclick: () => {
         const typed = field.value;
-        showConnect();
         resume = () => showEdit(base, { text: typed });
+        showModels();
       } }))),
   h('div', { className: 'row' },
     h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => showResult(base) }),
@@ -715,7 +764,7 @@ promptEl.addEventListener('input', sizePrompt);
 $('history-open').addEventListener('click', showHistory);
 addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.isComposing) return;
-  if (view === 'provider') showConnect();
+  if (view === 'provider') [...content.querySelectorAll('button')].find((b) => b.textContent === 'Back').click();
   else if (view === 'connect' && canPaint()) finishModels();
   else if (view === 'history') showPrompt();
   else if (view === 'edit') [...content.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')?.click();
