@@ -1,3 +1,5 @@
+import { journey } from './motion.js';
+
 // Only a plain browser lacks window.bg; the packaged app never reaches this import.
 if (!window.bg) await import('./mock.js');
 
@@ -7,6 +9,7 @@ const body = document.body;
 const promptEl = $('prompt');
 const content = $('content');
 const picture = $('picture');
+const motion = $('motion');
 
 const EXAMPLES = [
   'A laundromat at 2 am, one dryer still turning, rain on the front window',
@@ -30,6 +33,7 @@ let running = null;       // the generation in flight, including one being cance
 let onInstall = () => {}; // set by whichever view shows the download
 let onProgress = () => {};
 let leave = () => {};     // cleanup for the current view
+let resume = null;        // where Models goes back to, when that is not the prompt
 
 /* ---------- helpers ---------- */
 
@@ -50,6 +54,8 @@ const say = (text) => { $('live').textContent = ''; requestAnimationFrame(() => 
 const provider = (id) => state.providers.find((p) => p.id === id);
 const modelsOf = (p, role) => (role === 'painter' ? p.paintModels : p.directModels) || [];
 const canPaint = () => Boolean(state.painter);
+const paintsHere = () => state.painter?.provider === 'local';
+const rolesInUse = (p) => ['painter', 'director'].filter((role) => state[role]?.provider === p.id);
 
 function modelName(role) {
   const chosen = state[role];
@@ -70,12 +76,15 @@ function show(name, nodes, focus) {
   leave = () => {};
   onInstall = () => {};
   onProgress = () => {};
+  const from = view;
   view = name;
   body.dataset.view = name;
   body.classList.remove('idle');
   body.toggleAttribute('data-first', !canPaint());
   promptEl.readOnly = name === 'working';
-  if (name !== 'result') { picture.hidden = true; picture.removeAttribute('src'); }
+  if (name !== 'result' && name !== 'edit') { picture.hidden = true; picture.removeAttribute('src'); }
+  // A new picture rises over the last frame of the journey, so that frame stays up behind it.
+  motion.hidden = name !== 'working' && !(name === 'result' && from === 'working');
   const opener = $('history-open');
   opener.hidden = name !== 'prompt' || !state.items.length;
   opener.textContent = `Previous backgrounds (${state.items.length})`;
@@ -105,7 +114,7 @@ async function fillChoices() {
 /* ---------- connecting ---------- */
 
 function providerButton(p) {
-  const tag = p.connected ? 'Connected' : p.can.paint ? 'Makes pictures' : 'Writes the scene only';
+  const tag = rolesInUse(p).length ? 'In use' : p.connected ? 'Connected' : p.can.paint ? 'Makes pictures' : 'Writes the scene only';
   return h('li', {}, h('button', { type: 'button', className: 'provider', 'data-provider': p.id, onclick: () => showProvider(p.id) },
     h('span', { className: 'name', text: p.name }),
     h('span', { className: p.connected ? 'tag on' : 'tag', text: tag }),
@@ -151,45 +160,62 @@ function showPainterStep(writer) {
   ], title);
 }
 
-function modelSelect(role, id) {
+function modelOptions(role) {
   const chosen = state[role];
-  const select = h('select', { id });
-  if (role === 'director') select.append(h('option', { value: '', text: 'Nothing. Use my words as they are', selected: !chosen }));
+  const options = [];
+  if (role === 'director') options.push(h('option', { value: '', text: 'Nothing. Use my words as they are', selected: !chosen }));
   for (const p of ordered().filter((q) => q.connected && modelsOf(q, role).length)) {
-    select.append(h('optgroup', { label: p.name }, modelsOf(p, role).map((m) => h('option', {
+    options.push(h('optgroup', { label: p.name }, modelsOf(p, role).map((m) => h('option', {
       value: JSON.stringify({ provider: p.id, model: m.id }), text: `${m.name} (${p.name})`,
       selected: chosen?.provider === p.id && chosen.model === m.id,
     }))));
   }
+  return options;
+}
+
+/** A menu that switches the model as soon as one is picked. `tell(text, failed)` reports how it went. */
+function modelSelect(role, id, tell, changed = () => {}) {
+  const select = h('select', { id }, modelOptions(role));
+  select.addEventListener('change', async () => {
+    try {
+      state = await bg.choose({ [role]: select.value ? JSON.parse(select.value) : null });
+      tell(role === 'director' && !state.director ? 'Your words are used as they are.' : `Now using ${modelName(role)}.`, false);
+      changed();
+    } catch (error) {
+      select.replaceChildren(...modelOptions(role));
+      tell(messageOf(error), true);
+    }
+  });
   return select;
 }
 
+/** Leaves the model screens for wherever they were opened from. */
+function finishModels() {
+  if (!resume) return showPrompt();
+  const back = resume;
+  resume = null;
+  return back();
+}
+
 function showModels(note) {
-  const title = h('h1', { tabIndex: -1, text: 'Models' });
+  const title = h('h1', { tabIndex: -1, text: 'Models and connections' });
   const status = h('p', { role: 'status', text: typeof note === 'string' ? note : '' });
-  const painter = modelSelect('painter', 'painter');
-  const director = modelSelect('director', 'director');
-  const save = (role, select) => async () => {
-    try {
-      state = await bg.choose({ [role]: select.value ? JSON.parse(select.value) : null });
-      status.className = '';
-      status.textContent = 'Saved.';
-    } catch (error) {
-      status.className = 'bad';
-      status.textContent = messageOf(error);
-      select.replaceChildren(...modelSelect(role, 'tmp').childNodes);
-    }
-  };
-  painter.addEventListener('change', save('painter', painter));
-  director.addEventListener('change', save('director', director));
+  const tell = (text, failed) => { status.className = failed ? 'bad' : ''; status.textContent = text; };
+  // The menus and the list say the same thing, so a change in one is shown in the other.
+  const connections = h('ul', { className: 'providers short' });
+  const list = () => connections.replaceChildren(...ordered().filter((p) => p.connected).map((p) => providerButton(p)));
+  list();
+  const others = ordered().filter((p) => !p.connected);
   show('connect', [
-    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: () => showPrompt() })),
+    h('div', { className: 'panel-head' }, title, h('button', { type: 'button', className: 'btn main', text: 'Done', onclick: finishModels })),
     h('div', { className: 'choices' },
-      h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), painter),
-      h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), director)),
+      h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), modelSelect('painter', 'painter', tell, list)),
+      h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), modelSelect('director', 'director', tell, list))),
     status,
-    h('h2', { text: 'Connections' }),
-    h('ul', { className: 'providers short' }, ordered().map((p) => providerButton(p))),
+    h('h2', { text: 'Your connections' }),
+    connections,
+    others.length > 0 && h('h2', { className: 'more-head', text: 'Connect another' }),
+    others.length > 0 && h('ul', { className: 'providers short' }, others.map((p) => providerButton(p))),
   ], title);
 }
 
@@ -197,18 +223,41 @@ function showModels(note) {
 async function afterConnect(id, wasReady) {
   await fillChoices();
   const p = provider(id);
-  if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return showPrompt(); }
-  showConnect(canPaint() ? `${p.name} is connected.` : null);
+  if (canPaint() && !wasReady) { say(`${p.name} is connected.`); return finishModels(); }
+  if (!canPaint()) return showConnect();
+  showProvider(id);
+  say(`${p.name} is connected.`);
 }
 
-function showProvider(id) {
+/** What a connected service is doing now, with a button for each job it could take over. */
+function useRows(p) {
+  const jobs = [['painter', 'Makes your pictures', 'Use for pictures'], ['director', 'Writes your scenes', 'Use to write the scene']];
+  const error = h('p', { className: 'bad', role: 'alert' });
+  const rows = jobs.filter(([role]) => modelsOf(p, role).length).map(([role, now, offer]) => {
+    if (state[role]?.provider === p.id) return h('p', {}, h('strong', { text: 'In use. ' }), `${now} with ${modelName(role)}.`);
+    const button = h('button', { type: 'button', className: role === 'painter' ? 'btn main' : 'btn', text: offer, onclick: async () => {
+      button.disabled = true;
+      try {
+        state = await bg.choose({ [role]: { provider: p.id, model: modelsOf(p, role)[0].id } });
+        finishModels();
+        say(`Now using ${modelName(role)}.`);
+      } catch (e) { error.textContent = messageOf(e); button.disabled = false; }
+    } });
+    return h('div', { className: 'row' }, button, state[role] && h('span', { className: 'soft', text: `instead of ${modelName(role)}` }));
+  });
+  return rows.length > 0 && h('div', { className: 'form uses' }, rows, error);
+}
+
+/** `renew` asks for a new key or sign-in while the present one goes on working. */
+function showProvider(id, { renew = false } = {}) {
   const p = provider(id);
-  const title = h('h1', { tabIndex: -1, text: p.auth === 'local' ? 'Make pictures on this computer' : p.connected ? p.name : p.auth === 'endpoint' ? 'Connect your own server' : `Connect ${p.name}` });
-  const back = h('button', { type: 'button', className: 'plain', text: 'Back', onclick: () => showConnect() });
+  const ready = p.connected && !renew;
+  const title = h('h1', { tabIndex: -1, text: p.auth === 'local' ? 'Make pictures on this computer' : renew ? `Change how ${p.name} is connected` : p.connected ? p.name : p.auth === 'endpoint' ? 'Connect your own server' : `Connect ${p.name}` });
+  const back = h('button', { type: 'button', className: 'plain', text: 'Back', onclick: () => (renew ? showProvider(id) : showConnect()) });
   const head = h('div', { className: 'panel-head' }, h('div', {}, title, (p.can.paint || p.connected) && h('p', { className: 'soft', text: p.tagline })), back);
-  const form = p.auth === 'local' ? localForm(p) : p.connected ? connectedForm(p) : p.auth === 'oauth' ? oauthForm(p) : keyForm(p);
+  const form = p.auth === 'local' ? localForm(p) : ready ? connectedForm(p) : p.auth === 'oauth' ? oauthForm(p) : keyForm(p);
   openProvider = id;
-  show('provider', [head, form.node], form.focus || title);
+  show('provider', [head, ready && useRows(p), form.node], form.focus || title);
   leave = form.leave || leave;
   onInstall = form.onInstall || onInstall;
 }
@@ -232,8 +281,11 @@ function connectedForm(p) {
       showConnect(canPaint() ? `${p.name} is disconnected.` : null);
     } catch (e) { error.textContent = messageOf(e); drop.disabled = false; }
   } });
+  const renew = h('button', { type: 'button', className: 'btn', onclick: () => showProvider(p.id, { renew: true }),
+    text: p.auth === 'oauth' ? 'Use a different account' : p.auth === 'endpoint' ? 'Change address or key' : 'Use a different key' });
   return { node: h('div', { className: 'form' },
-    h('p', { text: p.account ? `Signed in as ${p.account.email || p.account}.` : 'Connected and ready to use.' }), error, drop) };
+    h('p', { text: p.account ? `Signed in as ${p.account.email || p.account}.` : 'Connected and ready to use.' }), error,
+    h('div', { className: 'row' }, renew, drop)) };
 }
 
 /** Shared by key, endpoint and browser sign-in: runs connect and reports back in place. */
@@ -443,14 +495,13 @@ function confirmRow(label, question, makeYes) {
 
 /* ---------- prompt ---------- */
 
-function modelsLabel() {
-  const painter = modelName('painter');
-  const director = modelName('director');
+function installLabel() {
   const pct = install ? installPercent() : null;
-  return `Picture by ${painter}. ${director ? `Scene written by ${director}.` : 'Your words are used as written.'}${pct === null ? '' : ` Downloading the on-device model, ${pct}%.`}`;
+  return pct === null ? '' : `Downloading the on-device model, ${pct}%.`;
 }
 
 function showPrompt() {
+  resume = null;
   if (!canPaint()) return showConnect();
   if (!state.screens.some((s) => s.id === screenId)) screenId = (state.screens.find((s) => s.primary) || state.screens[0])?.id;
 
@@ -461,13 +512,19 @@ function showPrompt() {
     ? h('select', { 'aria-label': 'Screen', onchange: (e) => { screenId = state.screens[e.target.selectedIndex].id; } },
       state.screens.map((s) => h('option', { text: `${s.label}, ${s.width} × ${s.height}`, selected: s.id === screenId })))
     : state.screens[0] && h('span', { className: 'soft', text: `${state.screens[0].width} × ${state.screens[0].height}` });
-  const models = h('button', { type: 'button', className: 'plain soft models', text: modelsLabel(), onclick: () => showConnect() });
+  const download = h('p', { className: 'soft', text: installLabel() });
+  const failed = h('p', { className: 'bad', role: 'alert' });
+  const tell = (text, bad) => { failed.textContent = bad ? text : ''; if (!bad) say(text); };
+  const models = h('div', { className: 'makers' },
+    h('div', {}, h('label', { htmlFor: 'painter', text: 'Makes the picture' }), modelSelect('painter', 'painter', tell)),
+    h('div', {}, h('label', { htmlFor: 'director', text: 'Writes the scene' }), modelSelect('director', 'director', tell)),
+    h('button', { type: 'button', className: 'btn', text: 'Manage connections', onclick: () => showModels() }));
 
   show('prompt', [
     problem && h('div', { className: 'problem', role: 'alert' }, h('p', { className: 'bad', text: problem }),
       h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn main', text: 'Try again', onclick: create }))),
     h('div', { className: 'settings' }, lookSet, screen),
-    models,
+    models, failed, download,
     !problem && h('h2', { className: 'examples-head', text: 'Or start from one of these' }),
     !problem && h('ul', { className: 'examples' }, EXAMPLES.map((text) => h('li', {}, h('button', { type: 'button', text, onclick: () => {
       promptEl.value = text;
@@ -476,7 +533,11 @@ function showPrompt() {
     } })))),
   ], promptEl);
   promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
-  onInstall = () => { models.textContent = modelsLabel(); };
+  onInstall = () => {
+    download.textContent = installLabel();
+    // The engine can finish while this view is open, and is then one more model to pick.
+    if (!install) for (const role of ['painter', 'director']) $(role).replaceChildren(...modelOptions(role));
+  };
 }
 
 /* ---------- working ---------- */
@@ -496,22 +557,17 @@ async function create() {
     bg.cancel();
     showPrompt();
   } });
-  show('working', h('div', { className: 'working' }, h('div', { className: 'stage-line' }, title, elapsed), h('div', { className: 'row brief-actions' }, cancel), brief), cancel);
+  show('working', h('div', {}, h('div', { className: 'stage-line' }, title, elapsed, cancel), h('p', { className: 'words asked soft', text: prompt }), brief), cancel);
+  const stopMotion = journey(motion, { busy: paintsHere() });
   const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
-  leave = () => clearInterval(tick);
+  leave = () => { clearInterval(tick); stopMotion(); };
   onProgress = (e) => {
     if (e.message && e.message !== title.textContent) title.textContent = e.message;
     if (e.brief) { words.textContent = e.brief; brief.hidden = false; }
   };
   try {
-    // The main process makes one picture at a time, so let a cancelled one wind down first.
-    await running?.catch(() => {});
-    if (cancelled) return;
-    running = bg.generate({ prompt, look, screenId });
-    const made = await running;
-    state = await bg.state();
-    if (cancelled) return;
-    await showResult(made);
+    const made = await makeOne(() => bg.generate({ prompt, look, screenId }), () => cancelled);
+    if (made) await showResult(made);
   } catch (error) {
     if (cancelled) return;
     problem = messageOf(error);
@@ -519,16 +575,34 @@ async function create() {
   }
 }
 
+/** The main process makes one picture at a time, so let a cancelled one wind down first. -> Item, or null when cancelled */
+async function makeOne(start, cancelled) {
+  await running?.catch(() => {});
+  if (cancelled()) return null;
+  running = start();
+  const made = await running;
+  state = await bg.state();
+  return cancelled() ? null : made;
+}
+
 /* ---------- result ---------- */
 
-async function showResult(next) {
-  item = next;
-  picture.alt = `Background made from: ${item.prompt}`;
-  picture.src = item.url;
-  // Decode first so the reveal shows the picture and not a blank window.
-  const broken = await picture.decode().then(() => false, () => true);
+const caption = (it) => it.change || it.prompt;
 
-  const status = h('p', { className: 'words state soft', role: 'status', text: broken ? 'This picture could not be opened. The file may have been moved or deleted.' : `${item.width} × ${item.height}, ${item.look === 'render' ? '3D render' : 'photo'}` });
+/** Puts a picture behind the strip. Decodes first, so the reveal shows it and not a blank window. -> true when it opened */
+function hang(it) {
+  picture.alt = it.change ? `Background made from: ${it.prompt}. Edited: ${it.change}` : `Background made from: ${it.prompt}`;
+  picture.src = it.url;
+  return picture.decode().then(() => true, () => false);
+}
+
+/** `after` is the edited version, when this is the picture it was made from. */
+async function showResult(next, { after } = {}) {
+  item = next;
+  const broken = !(await hang(item));
+  const before = state.items.find((i) => i.id === item.parent);
+
+  const status = h('p', { className: 'words state soft', role: 'status', text: broken ? 'This picture could not be opened. The file may have been moved or deleted.' : `${item.width} × ${item.height}, ${item.look === 'render' ? '3D render' : 'photo'}${item.change ? ', edited' : ''}` });
   const tell = (text, kind) => { status.className = `words state ${kind}`; status.textContent = text; status.title = text; };
   const act = (button, during, work) => async () => {
     if (button().disabled) return;
@@ -539,7 +613,7 @@ async function showResult(next) {
     button().focus({ preventScroll: true });
   };
   const id = item.id;
-  const about = h('div', { className: 'about', tabIndex: -1 }, h('p', { className: 'words', text: item.prompt, title: item.prompt }), status);
+  const about = h('div', { className: 'about', tabIndex: -1 }, h('p', { className: 'words', text: caption(item), title: caption(item) }), status);
   const set = h('button', { type: 'button', className: 'btn main', text: 'Set as background', disabled: broken, onclick: act(() => set, 'Setting your background', async () => {
     await bg.setWallpaper(id);
     tell('Done. This is your desktop background now.', 'done');
@@ -552,8 +626,11 @@ async function showResult(next) {
     about,
     h('div', { className: 'row' },
       h('button', { type: 'button', className: 'plain', text: 'New', 'aria-label': 'New background', onclick: () => { promptEl.value = ''; showPrompt(); } }),
-      h('button', { type: 'button', className: 'plain', text: 'Edit description', onclick: () => { promptEl.value = item.prompt; look = item.look || look; showPrompt(); } }),
+      h('button', { type: 'button', className: 'plain', text: 'Reuse description', onclick: () => { promptEl.value = item.prompt; look = item.look || look; showPrompt(); } }),
       state.items.length > 1 && h('button', { type: 'button', className: 'plain', text: 'Previous', 'aria-label': 'Previous backgrounds', onclick: showHistory }),
+      after && h('button', { type: 'button', className: 'plain', text: 'See after', onclick: () => showResult(after) }),
+      !after && before && h('button', { type: 'button', className: 'plain', text: 'See before', onclick: () => showResult(before, { after: next }) }),
+      h('button', { type: 'button', className: 'btn', text: 'Edit picture', disabled: broken, onclick: () => showEdit(next) }),
       save, set)), about);
   picture.hidden = broken;
   if (broken) picture.removeAttribute('src');
@@ -576,6 +653,73 @@ async function showResult(next) {
   leave = () => { clearTimeout(timer); events.forEach((name) => removeEventListener(name, wake)); };
 }
 
+/* ---------- editing ---------- */
+
+/** Asks for a change with the picture still in view. */
+async function showEdit(base, { text = '', error = '' } = {}) {
+  resume = null;
+  if (!canPaint()) { resume = () => showEdit(base, { text }); return showConnect(); }
+  item = base;
+  if (picture.hidden || !picture.src) await hang(base);
+  const field = h('textarea', { id: 'change', rows: 1, maxLength: 2000, value: text, placeholder: 'Make it early morning, with fog on the ground', 'aria-describedby': 'change-note' });
+  const problemEl = h('p', { className: 'bad', role: 'alert', text: error });
+  const keeps = h('span');
+  const explain = () => {
+    keeps.textContent = provider(state.painter.provider)?.redraws ? 'This computer repaints the scene, so other things in it can change too. ' : 'The rest of the picture is kept. ';
+  };
+  explain();
+  const tell = (text, failed) => { problemEl.textContent = failed ? text : ''; if (!failed) say(text); };
+  const form = h('form', { className: 'bar change', onsubmit: (event) => {
+    event.preventDefault();
+    const change = field.value.trim();
+    if (!change) { problemEl.textContent = 'Say what should change first.'; return field.focus(); }
+    applyEdit(base, change);
+  } },
+  h('div', { className: 'about' },
+    h('label', { htmlFor: 'change', text: 'What should change?' }), field, problemEl,
+    h('p', { className: 'soft note', id: 'change-note' }, keeps, 'Your original stays in Previous.'),
+    h('div', { className: 'row maker' },
+      h('label', { htmlFor: 'painter', text: 'Changed by' }), modelSelect('painter', 'painter', tell, explain),
+      h('button', { type: 'button', className: 'plain', text: 'Manage connections', onclick: () => {
+        const typed = field.value;
+        resume = () => showEdit(base, { text: typed });
+        showModels();
+      } }))),
+  h('div', { className: 'row' },
+    h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => showResult(base) }),
+    h('button', { type: 'submit', className: 'btn main', text: 'Make the change' })));
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+  });
+  show('edit', form, field);
+  picture.hidden = false;
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+async function applyEdit(base, change) {
+  let cancelled = false;
+  const started = Date.now();
+  const title = h('p', { className: 'words', role: 'status', text: 'Starting' });
+  const elapsed = h('span', { className: 'soft clock', text: '0:00', role: 'timer', 'aria-live': 'off', 'aria-label': 'Time so far' });
+  const cancel = h('button', { type: 'button', className: 'btn', text: 'Cancel', onclick: () => {
+    cancelled = true;
+    bg.cancel();
+    showEdit(base, { text: change });
+  } });
+  show('edit', h('div', { className: 'bar busy' },
+    h('div', { className: 'about' }, title, h('p', { className: 'words state soft', text: change })),
+    h('div', { className: 'row' }, elapsed, cancel)), cancel);
+  const tick = setInterval(() => { elapsed.textContent = clock(Math.floor((Date.now() - started) / 1000)); }, 1000);
+  leave = () => clearInterval(tick);
+  onProgress = (e) => { if (e.message && e.message !== title.textContent) title.textContent = e.message; };
+  try {
+    const made = await makeOne(() => bg.edit({ id: base.id, change }), () => cancelled);
+    if (made) await showResult(made);
+  } catch (error) {
+    if (!cancelled) showEdit(base, { text: change, error: messageOf(error) });
+  }
+}
+
 /* ---------- history ---------- */
 
 function showHistory() {
@@ -584,7 +728,7 @@ function showHistory() {
   const card = (it) => {
     const li = h('li', { className: 'item' },
       h('button', { type: 'button', className: 'open', onclick: () => showResult(it) },
-        h('img', { src: it.thumbUrl, alt: '', loading: 'lazy' }), h('span', { className: 'words', text: it.prompt })),
+        h('img', { src: it.thumbUrl, alt: '', loading: 'lazy' }), h('span', { className: 'words', text: it.change ? `Edited: ${it.change}` : it.prompt })),
       confirmRow('Delete', 'Delete this picture?', () => h('button', { type: 'button', className: 'plain bad', text: 'Delete', onclick: async (event) => {
         event.currentTarget.disabled = true;
         try {
@@ -628,8 +772,10 @@ promptEl.addEventListener('input', sizePrompt);
 $('history-open').addEventListener('click', showHistory);
 addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.isComposing) return;
-  if (view === 'provider') showConnect();
-  else if (view === 'history' || (view === 'connect' && canPaint())) showPrompt();
+  if (view === 'provider') [...content.querySelectorAll('button')].find((b) => b.textContent === 'Back').click();
+  else if (view === 'connect' && canPaint()) finishModels();
+  else if (view === 'history') showPrompt();
+  else if (view === 'edit') [...content.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')?.click();
 });
 bg.on('progress', (e) => onProgress(e));
 bg.on('install', (e) => { if (install) { install = e; onInstall(); } });

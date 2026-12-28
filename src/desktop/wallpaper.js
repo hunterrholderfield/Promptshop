@@ -56,11 +56,11 @@ $ProgressPreference = 'SilentlyContinue'
 $desktop = 'HKCU:\\Control Panel\\Desktop'
 Set-ItemProperty -LiteralPath $desktop -Name WallpaperStyle -Value '10'
 Set-ItemProperty -LiteralPath $desktop -Name TileWallpaper -Value '0'
-Add-Type -Namespace BackgroundGenerator -Name Native -MemberDefinition @'
+Add-Type -Namespace Promptshop -Name Native -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 public static extern bool SystemParametersInfoW(uint action, uint param, string value, uint flags);
 '@
-if (-not [BackgroundGenerator.Native]::SystemParametersInfoW(20, 0, $env:BG_WALLPAPER_PATH, 3)) { exit 1 }
+if (-not [Promptshop.Native]::SystemParametersInfoW(20, 0, $env:BG_WALLPAPER_PATH, 3)) { exit 1 }
 `
 
 async function windows(file, env, run) {

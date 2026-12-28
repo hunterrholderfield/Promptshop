@@ -46,8 +46,9 @@ export const gemini = {
     return needText(partsOf(res, declinedText(name)).map((p) => p.text ?? '').join(''), name)
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus }) {
-    onStatus?.('Gemini is making your picture. This can take a minute or two.')
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus }) {
+    onStatus?.(`Gemini is ${source ? 'changing' : 'making'} your picture. This can take a minute or two.`)
+    const base64 = source?.data.toString('base64')
     const aspect = nearestAspect(width, height, ASPECTS)
     const paid = { timeout: PAINT_TIMEOUT }
     let b64
@@ -55,14 +56,14 @@ export const gemini = {
       // Google documents these models on the newer Interactions API.
       const res = await request(`${endpoints.gemini}/interactions`, {
         ...options(creds, signal), ...paid, method: 'POST',
-        json: { model, input: prompt, store: false, response_format: { type: 'image', mime_type: 'image/png', aspect_ratio: aspect, image_size: '4K' } },
+        json: { model, input: source ? [{ type: 'text', text: prompt }, { type: 'image', mime_type: source.mime, data: base64 }] : prompt, store: false, response_format: { type: 'image', mime_type: 'image/png', aspect_ratio: aspect, image_size: '4K' } },
       })
       const images = (res.steps ?? []).filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).filter((c) => c.type === 'image' && c.data)
       b64 = images.at(-1)?.data ?? res.output_image?.data
     } else {
       const image = { aspectRatio: aspect, ...(/^gemini-2/.test(model) ? {} : { imageSize: '4K' }) } // 2.5 has one fixed size
       const res = await generate(creds, model, {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt }, ...(source ? [{ inlineData: { mimeType: source.mime, data: base64 } }] : [])] }],
         generationConfig: { responseModalities: ['TEXT', 'IMAGE'], responseFormat: { image } },
       }, signal, paid)
       const images = partsOf(res, blockedText(name)).map((p) => p.inlineData ?? p.inline_data).filter((d) => d?.data)

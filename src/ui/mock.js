@@ -1,5 +1,5 @@
 // Development stand-in for the preload bridge. Loaded only in a plain browser; not packaged.
-// ?state=empty|writer|unprotected|unsupported|connected|working|result|error|many   &slow=ms sets the pace.
+// ?state=empty|writer|unprotected|unsupported|connected|working|result|error|many|nochoice   &slow=ms sets the pace.
 const params = new URLSearchParams(location.search);
 const scenario = params.get('state') || 'empty';
 const pace = Number(params.get('slow')) || 1500;
@@ -62,7 +62,7 @@ const makeItem = (n, prompt, look = 'photo') => ({ id: `i${n}`, prompt, brief: B
 const copy = () => structuredClone(state);
 
 if (['writer', 'unsupported'].includes(scenario)) link('claude');
-if (['connected', 'working', 'result', 'error', 'many'].includes(scenario)) { link('openai'); link('claude'); state.director = { provider: 'claude', model: 'claude-opus-5-6' }; }
+if (['connected', 'working', 'result', 'error', 'many', 'nochoice'].includes(scenario)) { link('openai'); link('claude'); state.director = { provider: 'claude', model: 'claude-opus-5-6' }; }
 if (scenario === 'many') {
   state.screens.push({ id: '2', label: 'Studio monitor', width: 3840, height: 2160, primary: false });
   state.items = ['A laundromat at 2 am, one dryer still turning', 'Salt flats at noon with one red chair', 'The inside of a grand piano, seen from the hammers, dust in a shaft of late light, with the strings running away into the dark', 'Terraced rice fields at first light', 'A ferry deck in fog', 'Moss on a fallen cedar'].map((t, i) => makeItem(i, t));
@@ -82,7 +82,7 @@ window.bg = {
     for (const role of ['director', 'painter']) if (state[role]?.provider === id) state[role] = null;
     return copy();
   },
-  choose: async (c) => { Object.assign(state, c); return copy(); },
+  choose: async (c) => { if (scenario === 'nochoice') throw new Error('That model is not available any more.'); Object.assign(state, c); return copy(); },
   async installLocal() {
     for (let i = state.local.bytesHave / 7.1e9 * 40; i <= 40; i++) {
       state.local.bytesHave = 7.1e9 * i / 40;
@@ -105,6 +105,16 @@ window.bg = {
     await step();
     const made = makeItem(state.items.length + 3, prompt, look);
     made.createdAt = new Date().toISOString();
+    state.items.unshift(made);
+    return made;
+  },
+  async edit({ id, change }) {
+    const step = () => wait(pace, (stop) => { abort = stop; });
+    emit('progress', { stage: 'painting', message: 'Image model A is changing your picture' });
+    await step();
+    if (change === 'fail') throw new Error('This model cannot change an existing picture. Choose another model for pictures.');
+    const from = state.items.find((i) => i.id === id);
+    const made = { ...makeItem(state.items.length + 11, from.prompt, from.look), change, parent: id, createdAt: new Date().toISOString() };
     state.items.unshift(made);
     return made;
   },

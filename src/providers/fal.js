@@ -1,6 +1,6 @@
 import { ProviderError, tidy } from './errors.js'
 import { endpoints, trusted } from './endpoints.js'
-import { request, download, sleep, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
+import { request, dataUrl, download, sleep, imageFromBase64, blockedText, PAINT_TIMEOUT } from './http.js'
 import { fitSize, nearestAspect } from './sizes.js'
 
 const name = 'fal'
@@ -35,9 +35,12 @@ export const fal = {
     return { directModels: [], paintModels: MODELS }
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus, pollEvery = 1200 }) {
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus, pollEvery = 1200 }) {
     onStatus?.('Sending your picture to fal.')
-    const job = await request(`${endpoints.fal}/${model}`, { ...options(creds, signal), method: 'POST', timeout: 60_000, json: { prompt, ...sizeFor(model, width, height), output_format: 'png' } })
+    const job = await request(`${endpoints.fal}/${model}${source ? '/edit' : ''}`, {
+      ...options(creds, signal), method: 'POST', timeout: source ? 180_000 : 60_000,
+      json: { prompt, ...(source ? { image_urls: [dataUrl(source)] } : {}), ...sizeFor(model, width, height), output_format: 'png' },
+    })
     for (const url of [job.status_url, job.response_url]) {
       if (!trusted(url, endpoints.fal, 'fal.run')) throw new ProviderError('failed', 'fal sent an unexpected address, so the app stopped. Try again.')
     }
@@ -47,7 +50,7 @@ export const fal = {
         const res = await request(job.status_url, { ...options(creds, signal), tries: 6 })
         if (res.status === 'COMPLETED') { if (res.error || res.error_type) throw failedJob(res, creds.key); break }
         if (Date.now() > end) throw new ProviderError('network', 'fal took too long to finish this picture. Try again later.')
-        onStatus?.(res.status === 'IN_QUEUE' && res.queue_position > 0 ? `Waiting in line at fal, ${res.queue_position} ahead of you.` : 'fal is making your picture.')
+        onStatus?.(res.status === 'IN_QUEUE' && res.queue_position > 0 ? `Waiting in line at fal, ${res.queue_position} ahead of you.` : `fal is ${source ? 'changing' : 'making'} your picture.`)
       }
       const url = (await request(job.response_url, { ...options(creds, signal), timeout: 120_000 })).images?.[0]?.url
       if (!url) throw new ProviderError('blocked', blockedText(name))

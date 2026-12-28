@@ -14,7 +14,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$(mkdir -p "${1:-$root/../dist-out}" && cd "${1:-$root/../dist-out}" && pwd)"
 shift || true
 systems=("$@"); [ ${#systems[@]} -gt 0 ] || systems=(linux win mac)
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/background-generator-build"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/promptshop-build"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$cache"
@@ -79,15 +79,15 @@ check_contents() { # app.asar
 }
 
 build_linux() {
-  rm -f "$out"/BackgroundGenerator-*-linux-*
+  rm -f "$out"/Promptshop-*-linux-*
   builder linux --linux
-  check_fuses "$work/linux/linux-unpacked/background-generator"
+  check_fuses "$work/linux/linux-unpacked/promptshop"
   check_contents "$work/linux/linux-unpacked/resources/app.asar"
   if command -v xvfb-run > /dev/null; then
     # Start the packed app and see that it is still running after a few seconds.
     local flags=(); [ "$(id -u)" != 0 ] || flags=(--no-sandbox)
     local code=0
-    XDG_CONFIG_HOME="$work/config" timeout 8 xvfb-run -a "$work/linux/linux-unpacked/background-generator" "${flags[@]}" \
+    XDG_CONFIG_HOME="$work/config" timeout 8 xvfb-run -a "$work/linux/linux-unpacked/promptshop" "${flags[@]}" \
       > "$out/linux-start.log" 2>&1 || code=$?
     [ $code = 124 ] || { cat "$out/linux-start.log" >&2; echo "the packed Linux app stopped by itself with code $code" >&2; return 1; }
     ! grep -iE 'uncaught|cannot find|ERR_' "$out/linux-start.log" >&2 || return 1
@@ -96,7 +96,7 @@ build_linux() {
 }
 
 build_win() {
-  rm -f "$out"/BackgroundGenerator-*-win-*
+  rm -f "$out"/Promptshop-*-win-*
   # Wine 9 crashes at start when an environment variable is very long, so it gets a short list of them.
   run_with=(env -i WINEPREFIX="$work/wine" WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree=d;mshtml=d;winemenubuilder.exe=d")
   local name
@@ -109,30 +109,30 @@ build_win() {
   builder win --win
   "${run_with[@]}" wineserver -k || true
   local dir; for dir in win-unpacked win-arm64-unpacked; do
-    check_fuses "$work/win/$dir/Background Generator.exe"
+    check_fuses "$work/win/$dir/Promptshop.exe"
     check_contents "$work/win/$dir/resources/app.asar"
   done
-  mv "$work"/win/BackgroundGenerator-*.exe "$out/"
+  mv "$work"/win/Promptshop-*.exe "$out/"
 }
 
 build_mac() {
-  rm -f "$out"/BackgroundGenerator-*-mac-*
+  rm -f "$out"/Promptshop-*-mac-*
   builder mac --mac dir --arm64 --x64
   local arch dir app zip
   for arch in arm64 x64; do
     dir="$work/mac/mac"; [ $arch = x64 ] || dir="$work/mac/mac-arm64"
-    app="$dir/Background Generator.app"
+    app="$dir/Promptshop.app"
     rcodesign sign --entitlements-xml-file "$root/build/entitlements.mac.plist" "$app" >> "$out/mac.log" 2>&1
     check_fuses "$app"
     check_contents "$app/Contents/Resources/app.asar"
-    zip="$out/BackgroundGenerator-$version-mac-$arch.zip"
+    zip="$out/Promptshop-$version-mac-$arch.zip"
     rm -f "$zip"
-    ( cd "$dir" && zip -qry -9 "$zip" "Background Generator.app" ) # -y keeps the frameworks' symbolic links
+    ( cd "$dir" && zip -qry -9 "$zip" "Promptshop.app" ) # -y keeps the frameworks' symbolic links
     # The signature covers the symlinks, so check a copy that went through the zip.
     mkdir "$work/unzipped-$arch" && unzip -q "$zip" -d "$work/unzipped-$arch"
-    diff -r --no-dereference "$app" "$work/unzipped-$arch/Background Generator.app"
+    diff -r --no-dereference "$app" "$work/unzipped-$arch/Promptshop.app"
     find "$work/unzipped-$arch" -type l | grep -q . || { echo "the $arch zip lost its symbolic links" >&2; return 1; }
-    python3 -I "$root/build/check-mac-signature.py" "$work/unzipped-$arch/Background Generator.app"
+    python3 -I "$root/build/check-mac-signature.py" "$work/unzipped-$arch/Promptshop.app"
   done
 }
 
@@ -141,5 +141,5 @@ for system in "${systems[@]}"; do ( "build_$system"; echo "built: $system" ) & p
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
 ls -lh "$out" | awk 'NR > 1 && $NF !~ /\.log$/ { print $5, $NF }'
-( cd "$out" && find . -maxdepth 1 -name 'BackgroundGenerator-*' -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS )
+( cd "$out" && find . -maxdepth 1 -name 'Promptshop-*' -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS )
 exit $status

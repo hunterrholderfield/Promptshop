@@ -17,9 +17,9 @@ let seen = [], routes = {}
 const server = createServer(async (req, res) => {
   const chunks = []
   for await (const c of req) chunks.push(c)
-  const raw = Buffer.concat(chunks).toString()
+  const raw = Buffer.concat(chunks).toString('latin1')
   const path = req.url.split('?')[0]
-  const call = { method: req.method, url: req.url, path, headers: req.headers, body: raw ? JSON.parse(raw) : undefined }
+  const call = { method: req.method, url: req.url, path, headers: req.headers, body: !raw ? undefined : /^multipart/.test(req.headers['content-type']) ? raw : JSON.parse(raw) }
   seen.push(call)
   let answer = routes[`${req.method} ${path}`]
   if (typeof answer === 'function') answer = await answer(call, seen.filter((s) => s.path === path).length)
@@ -413,4 +413,72 @@ test('custom: works like sd-server, and tolerates strict servers', async () => {
   await fails(custom.verify({ baseUrl: 'http://127.0.0.1:9' }), 'network', /server is running/)
   routes['POST /custom/chat/completions'] = { choices: [{ message: { content: '<think>hm</think>Snow.' } }] }
   assert.equal(await custom.direct(creds, { model: 'default', system: 'S', user: 'U' }), 'Snow.')
+})
+
+// ---- edits ----
+
+const source = { data: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6]), mime: 'image/jpeg' }
+const S64 = source.data.toString('base64'), SURL = `data:image/jpeg;base64,${S64}`
+
+test('every painter sends the picture along with an edit', async () => {
+  const said = []
+  const change = (id, more) => paint(id, { source, prompt: 'add snow', onStatus: (t) => said.push(t), ...more })
+  const image = { data: [{ b64_json: B64 }] }
+
+  routes['POST /openai/images/edits'] = image
+  assert.deepEqual((await change('openai')).data, PNG)
+  assert.deepEqual(seen.at(-1).body, { model: 'm', prompt: 'add snow', images: [{ image_url: SURL }], size: '3840x2160', quality: 'high', output_format: 'png' })
+
+  routes['POST /gemini/models/gemini-3-pro-image:generateContent'] = { candidates: [{ content: { parts: [{ inlineData: { data: B64 } }] } }] }
+  await change('gemini', { model: 'gemini-3-pro-image' })
+  assert.deepEqual(seen.at(-1).body.contents[0].parts, [{ text: 'add snow' }, { inlineData: { mimeType: 'image/jpeg', data: S64 } }])
+  routes['POST /gemini/interactions'] = { steps: [{ type: 'model_output', content: [{ type: 'image', data: B64 }] }] }
+  await change('gemini', { model: 'gemini-nano-banana-2.1' })
+  assert.deepEqual(seen.at(-1).body.input, [{ type: 'text', text: 'add snow' }, { type: 'image', mime_type: 'image/jpeg', data: S64 }])
+
+  routes['POST /xai/images/edits'] = image
+  await change('xai', { model: 'grok-imagine-image-2.0' })
+  assert.deepEqual(seen.at(-1).body.image, { type: 'image_url', url: SURL })
+  assert.equal(seen.at(-1).body.quality, undefined)
+
+  routes['GET /openrouter/images/models'] = { data: [{ id: 'can/edit', supported_parameters: { input_references: { type: 'range', min: 0, max: 4 } } }, { id: 'can/not', supported_parameters: {} }] }
+  routes['POST /openrouter/images'] = image
+  routes['GET /openrouter/key'] = {}
+  routes['GET /openrouter/models'] = { data: [] }
+  await get('openrouter').verify({ key: KEY })
+  await change('openrouter', { model: 'can/edit' })
+  assert.deepEqual(seen.at(-1).body.input_references, [{ type: 'image_url', image_url: { url: SURL } }])
+  seen = []
+  await fails(change('openrouter', { model: 'can/not' }), 'unsupported', /Choose another model/)
+  assert.equal(seen.length, 0)
+
+  routes['POST /bfl/flux-2-max'] = routes['POST /bfl/flux-3.1-image'] = { polling_url: `${base}/bfl/get_result` }
+  routes['GET /bfl/get_result'] = { status: 'Ready', result: { sample: `${base}/bfl/sample.png` } }
+  routes['GET /bfl/sample.png'] = PNG
+  await change('bfl', { model: 'flux-3.1-image' })
+  assert.deepEqual(calls('/bfl/flux-3.1-image')[0].body.images, [S64])
+  await change('bfl', { model: 'flux-2-max' })
+  assert.equal(calls('/bfl/flux-2-max')[0].body.input_image, S64)
+
+  routes['POST /fal/fal-ai/flux-2-max/edit'] = routes['POST /fal/fal-ai/flux-3.1-image/edit'] = { status_url: `${base}/fal/s`, response_url: `${base}/fal/r` }
+  routes['GET /fal/s'] = { status: 'COMPLETED' }
+  routes['GET /fal/r'] = { images: [{ url: `data:image/png;base64,${B64}` }] }
+  for (const model of ['fal-ai/flux-2-max', 'fal-ai/flux-3.1-image']) {
+    await change('fal', { model })
+    assert.deepEqual(calls(`/fal/${model}/edit`)[0].body.image_urls, [SURL])
+  }
+  assert.ok(said.length > 6 && !said.some((t) => /making/.test(t)))
+})
+
+test('custom: an edit is a form with the picture as a file', async () => {
+  const at = 'POST /custom/images/edits'
+  routes[at] = (c, n) => (n === 1 ? [400, { error: { message: 'Unknown parameter: response_format' } }] : { data: [{ b64_json: B64 }] })
+  assert.deepEqual((await paint('custom', { source, prompt: 'add snow' })).data, PNG)
+  assert.match(seen[0].body, /name="response_format"/)
+  assert.doesNotMatch(seen[1].body, /name="response_format"/)
+  assert.match(seen[1].headers['content-type'], /^multipart\/form-data; boundary=/)
+  for (const part of [/name="prompt"\r\n\r\nadd snow/, /name="image"; filename="picture.jpg"\r\nContent-Type: image\/jpeg/, /name="size"\r\n\r\n\d+x\d+/]) assert.match(seen[1].body, part)
+  assert.ok(seen[1].body.includes(source.data.toString('latin1')))
+  routes[at] = [404, 'no']
+  await fails(paint('custom', { source }), 'unsupported', /cannot change an existing picture/)
 })

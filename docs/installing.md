@@ -15,16 +15,16 @@ Some Windows 11 computers have Smart App Control turned on. It blocks unsigned a
 
 Use `mac-arm64` for Apple silicon (M1 and later) and `mac-x64` for Intel.
 
-1. Open the zip or disk image and drag Background Generator to your Applications folder.
+1. Open the zip or disk image and drag Promptshop to your Applications folder.
 2. Open it. macOS says that it could not verify the app. Click **Done**, not Move to Trash.
-3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Background Generator and click **Open Anyway**.
+3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Promptshop and click **Open Anyway**.
 4. Confirm, and enter your password if you are asked.
 
 You do this once for each version you install. Holding Control and choosing Open no longer gets past this warning on macOS 15 and later. macOS may also ask if the app can use its keychain entry. That is where the key that protects your API keys is kept.
 
 ## Linux
 
-- **Debian, Ubuntu and relatives:** `sudo apt install ./BackgroundGenerator-*-amd64.deb`, or the `arm64` one.
+- **Debian, Ubuntu and relatives:** `sudo apt install ./Promptshop-*-amd64.deb`, or the `arm64` one.
 - **Others:** make the AppImage executable with `chmod +x` and run it. It does not need FUSE 2. Where the system does not allow apps to create sandboxes, as in Ubuntu 24.04 and later, the AppImage runs without Chromium's sandbox. The deb package does not have this problem.
 
 ## Setting the background
@@ -39,6 +39,8 @@ The app sets the picture on every monitor.
 
 Remove the app the way you remove any other. Your settings, saved keys and past backgrounds stay in the app's data folder until you delete it:
 
-- Windows: `%APPDATA%\Background Generator`
-- macOS: `~/Library/Application Support/Background Generator`
-- Linux: `~/.config/Background Generator`
+- Windows: `%APPDATA%\Promptshop`
+- macOS: `~/Library/Application Support/Promptshop`
+- Linux: `~/.config/Promptshop`
+
+If you used the app when it was called Background Generator, your pictures and keys stay in the folder of that name and Promptshop uses it. On a Mac, saved keys are tied to the old name, so connect your services again.

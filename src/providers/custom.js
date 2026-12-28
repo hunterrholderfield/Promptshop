@@ -83,26 +83,36 @@ export const custom = {
     }
   },
 
-  async paint(creds, { model, prompt, width, height, signal, onStatus }) {
+  async paint(creds, { model, prompt, source, width, height, signal, onStatus }) {
     const { base, options, host } = setup(creds, signal)
-    onStatus?.('Your server is making the picture. On a home computer this can take a while.')
+    onStatus?.(`Your server is ${source ? 'changing' : 'making'} the picture. On a home computer this can take a while.`)
     // Most self-hosted models are trained near one megapixel and fall apart, or run out of memory, far above it.
     const s = fitSize(width, height, { multiple: 64, maxPixels: 1_600_000 })
     const standard = width > height * 1.15 ? '1536x1024' : height > width * 1.15 ? '1024x1536' : '1024x1024'
-    const json = { ...(model === DEFAULT ? {} : { model }), prompt, n: 1, size: `${s.width}x${s.height}`, response_format: 'b64_json', output_format: 'png' }
+    const fields = { ...(model === DEFAULT ? {} : { model }), prompt, n: 1, size: `${s.width}x${s.height}`, response_format: 'b64_json', output_format: 'png' }
+    // Edits go as a form with a file, the original shape of this call and the one self-hosted servers know.
+    const body = () => {
+      if (!source) return { json: fields }
+      const upload = new FormData()
+      for (const [key, value] of Object.entries(fields)) upload.set(key, String(value))
+      upload.set('image', new Blob([source.data], { type: source.mime }), 'picture.jpg')
+      return { upload }
+    }
     let res
     for (let tries = 0; ; tries++) {
       try {
-        res = await request(`${base}/images/generations`, { ...options, method: 'POST', json, timeout: 45 * MINUTE })
+        res = await request(`${base}/images/${source ? 'edits' : 'generations'}`, { ...options, method: 'POST', ...body(), timeout: 45 * MINUTE })
         break
       } catch (e) {
-        if (e.status === 404 || e.status === 405 || e.status === 501) throw new ProviderError('unsupported', 'Your server cannot make pictures with this model. Choose another model, or connect one that makes pictures.')
+        if (e.status === 404 || e.status === 405 || e.status === 501) throw new ProviderError('unsupported', source
+          ? 'Your server cannot change an existing picture with this model. Choose another model for pictures.'
+          : 'Your server cannot make pictures with this model. Choose another model, or connect one that makes pictures.')
         // A 400 means nothing was made. Drop or simplify whatever the server says it does not know.
         const said = `${e.detail?.param} ${e.detail?.text}`
-        const field = [400, 422].includes(e.status) && e.code !== 'blocked' && tries < 4 && ['response_format', 'output_format', 'size'].find((f) => f in json && said.includes(f))
+        const field = [400, 422].includes(e.status) && e.code !== 'blocked' && tries < 4 && ['response_format', 'output_format', 'size'].find((f) => f in fields && said.includes(f))
         if (!field) throw reachable(e, host)
-        if (field === 'size' && json.size !== standard) json.size = standard
-        else delete json[field]
+        if (field === 'size' && fields.size !== standard) fields.size = standard
+        else delete fields[field]
       }
     }
     const image = res.data?.[0] ?? res.images?.[0]

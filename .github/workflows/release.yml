@@ -40,7 +40,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --draft --verify-tag --title "Background Generator $TAG" --generate-notes
+            gh release create "$TAG" --draft --verify-tag --title "Promptshop $TAG" --generate-notes
 
   build:
     needs: prepare
@@ -102,14 +102,14 @@ jobs:
         run: |
           for app in dist/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
           own=dist/mac-arm64; [ "$(uname -m)" = arm64 ] || own=dist/mac
-          "$own/Background Generator.app/Contents/MacOS/Background Generator" & pid=$!
+          "$own/Promptshop.app/Contents/MacOS/Promptshop" & pid=$!
           sleep 10; kill "$pid" # fails when the app has already stopped by itself
 
       - name: Start the app
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $app = Start-Process "dist/win-unpacked/Background Generator.exe" -PassThru
+          $app = Start-Process "dist/win-unpacked/Promptshop.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "The app stopped by itself with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force
@@ -119,11 +119,11 @@ jobs:
           name: packages-${{ runner.os }}
           if-no-files-found: error
           path: |
-            dist/BackgroundGenerator-*.exe
-            dist/BackgroundGenerator-*.dmg
-            dist/BackgroundGenerator-*.zip
-            dist/BackgroundGenerator-*.AppImage
-            dist/BackgroundGenerator-*.deb
+            dist/Promptshop-*.exe
+            dist/Promptshop-*.dmg
+            dist/Promptshop-*.zip
+            dist/Promptshop-*.AppImage
+            dist/Promptshop-*.deb
 
       - name: Add the files to the release
         if: env.TAG != ''
@@ -133,7 +133,7 @@ jobs:
         run: |
           cd dist
           shopt -s nullglob
-          files=(BackgroundGenerator-*.{exe,dmg,zip,AppImage,deb})
+          files=(Promptshop-*.{exe,dmg,zip,AppImage,deb})
           node -e '
             const { createHash } = require("crypto"), fs = require("fs")
             for (const f of process.argv.slice(1)) console.log(createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + f)
