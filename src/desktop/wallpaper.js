@@ -149,7 +149,7 @@ function linuxMethods(env) {
 }
 
 /** An AppImage points library paths at its own files, which breaks the system's tools. Leave those entries out. */
-function linuxEnv(env) {
+export function linuxEnv(env) {
   if (!env.APPDIR) return env
   const clean = { ...env }
   for (const name of ['LD_LIBRARY_PATH', 'PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR']) {

@@ -1,4 +1,5 @@
 // Development stand-in for the preload bridge. Loaded only in a plain browser; not packaged.
+// ?update=available|manual|fails shows the update button.
 // ?state=empty|writer|unprotected|unsupported|connected|working|result|error|many|nochoice   &slow=ms sets the pace.
 const params = new URLSearchParams(location.search);
 const scenario = params.get('state') || 'empty';
@@ -55,6 +56,7 @@ function link(id) {
 const state = {
   providers, director: null, painter: null, items: [], keysProtected: scenario !== 'unprotected',
   local: { supported: scenario !== 'unsupported', reason: scenario === 'unsupported' ? 'This computer has 4 GB of memory. Making pictures here needs at least 8 GB.' : undefined, installed: false, bytesNeeded: 7.1e9, bytesHave: 0, model: 'an open image model' },
+  update: params.get('update') ? { version: '9.0.0', phase: 'available', percent: 0, manual: params.get('update') === 'manual' } : null,
   screens: [{ id: '1', label: 'Built-in display', width: 2560, height: 1600, primary: true }],
 };
 const BRIEF = 'A narrow laundromat seen from the pavement at two in the morning, camera at chest height, 35 mm lens. Cold fluorescent tubes run the length of the ceiling and one of them flickers slightly warmer than the rest. A single dryer turns on the back wall with a red towel pressed to its glass. Rain beads on the front window, each drop holding a small upside down copy of the street. Wet asphalt carries the light out to the kerb. Scuffed linoleum, a plastic chair with one cracked arm, a forgotten sock.';
@@ -124,6 +126,18 @@ window.bg = {
   reveal: async () => {},
   remove: async (id) => { state.items = state.items.filter((i) => i.id !== id); return copy(); },
   openKeyPage: async () => {},
+  openRelease: async () => {},
+  async downloadUpdate() {
+    for (let percent = 0; percent <= 100; percent += 5) { emit('update', state.update = { ...state.update, phase: 'downloading', percent }); await wait(pace / 10); }
+    emit('update', state.update = { ...state.update, phase: 'ready' });
+  },
+  async installUpdate() {
+    emit('update', state.update = { ...state.update, phase: 'installing' });
+    await wait(pace);
+    if (params.get('update') !== 'fails') return location.reload();
+    emit('update', state.update = { ...state.update, phase: 'ready' });
+    throw new Error('The app is not allowed to replace itself where it is installed.');
+  },
   on(name, fn) { (handlers[name] ||= []).push(fn); return () => { handlers[name] = handlers[name].filter((f) => f !== fn); }; },
 };
 

@@ -6,12 +6,13 @@ const call = (name) => async (arg) => {
   return answer.value
 }
 const names = ['state', 'connect', 'cancelConnect', 'disconnect', 'choose', 'installLocal', 'cancelInstall', 'removeLocal',
-  'generate', 'edit', 'cancel', 'setWallpaper', 'saveAs', 'reveal', 'remove', 'openKeyPage']
+  'generate', 'edit', 'cancel', 'setWallpaper', 'saveAs', 'reveal', 'remove', 'openKeyPage',
+  'downloadUpdate', 'installUpdate', 'openRelease']
 
 contextBridge.exposeInMainWorld('bg', {
   ...Object.fromEntries(names.map((n) => [n, call(n)])),
   on(event, fn) {
-    if (!['progress', 'install'].includes(event)) throw new Error('Unknown event')
+    if (!['progress', 'install', 'update'].includes(event)) throw new Error('Unknown event')
     const listener = (_e, data) => fn(data)
     ipcRenderer.on(event, listener)
     return () => ipcRenderer.removeListener(event, listener)

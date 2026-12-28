@@ -16,7 +16,7 @@ On Linux without a display, use `xvfb-run -a npm test`. [architecture.md](archit
 
 `npm run dist` builds for the system you are on and writes to `dist/`.
 
-**All systems at once, on GitHub.** The workflow in `.github/workflows/release.yml` builds on Windows, macOS and Linux machines. Publish a release whose new tag matches the version in `package.json`, such as `v0.1.0`, and the files are added to it when they are built. You can also start it by hand from the Actions tab. To sign the packages, add the secrets listed at the top of that file.
+**All systems at once, on GitHub.** The workflow in `.github/workflows/release.yml` builds on Windows, macOS and Linux machines. Publish a release whose new tag matches the version in `package.json`, such as `v0.1.0`, and the files are added to it when they are built. You can also start it by hand from the Actions tab. Copies that are already installed offer the release as an update once its files are there. They ignore drafts and prereleases, and find their file by the end of its name, such as `-win-x64.exe`, so keep those endings. `.github/workflows/update-check.yml` tries a real update on each system. To sign the packages, add the secrets listed at the top of that file.
 
 **All systems at once, on one Linux computer.** This is for x64 Ubuntu or Debian.
 

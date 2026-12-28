@@ -1,0 +1,73 @@
+# Builds the app with an old version number, installs it, clicks its update button and checks that the live release
+# took its place. Runs on real machines, because each system replaces a running app in its own way.
+name: Update check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [src/update.js, src/local/download.js, test/real-update.mjs, electron-builder.yml, .github/workflows/update-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, kind: nsis, build: --win nsis --x64 }
+          - { os: macos-latest, kind: mac, build: --mac dir --arm64 }
+          - { os: ubuntu-latest, kind: appimage, build: --linux AppImage --x64 }
+          - { os: ubuntu-latest, kind: deb, build: --linux deb --x64 }
+    name: ${{ matrix.kind }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }} # only for reading the latest release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build it as version 1.9.0
+        run: npx electron-builder --publish never -c.extraMetadata.version=1.9.0 ${{ matrix.build }}
+
+      - name: Update on Windows
+        if: matrix.kind == 'nsis'
+        shell: pwsh
+        run: |
+          Start-Process dist/Promptshop-1.9.0-win-x64.exe -ArgumentList '/S' -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Promptshop.exe | Select-Object -First 1).FullName
+          node test/real-update.mjs nsis $exe
+          exit $LASTEXITCODE
+
+      - name: Update on macOS
+        if: matrix.kind == 'mac'
+        run: |
+          ditto dist/mac-arm64/Promptshop.app /Applications/Promptshop.app
+          node test/real-update.mjs mac /Applications/Promptshop.app/Contents/MacOS/Promptshop
+          codesign --verify --deep --strict /Applications/Promptshop.app
+          test ! -e /Applications/.promptshop-update
+
+      - name: Update the AppImage
+        if: matrix.kind == 'appimage'
+        run: |
+          mkdir "$HOME/my apps" && cp dist/*.AppImage "$HOME/my apps/Promptshop.AppImage"
+          xvfb-run -a node test/real-update.mjs appimage "$HOME/my apps/Promptshop.AppImage"
+
+      - name: Update the deb package
+        if: matrix.kind == 'deb'
+        run: |
+          sudo apt-get update && sudo apt-get install -y pkexec polkitd ./dist/*.deb
+          # Stands in for the person who types the password.
+          echo 'polkit.addRule(function () { return polkit.Result.YES })' | sudo tee /etc/polkit-1/rules.d/00-test.rules
+          sudo systemctl restart polkit
+          xvfb-run -a node test/real-update.mjs deb /opt/Promptshop/promptshop

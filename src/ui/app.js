@@ -91,6 +91,7 @@ function show(name, nodes, focus) {
   content.replaceChildren(...[nodes].flat().filter(Boolean));
   content.scrollTop = 0;
   sizePrompt();
+  drawUpdate();
   if (focus) focus.focus({ preventScroll: true });
 }
 
@@ -585,6 +586,54 @@ async function makeOne(start, cancelled) {
   return cancelled() ? null : made;
 }
 
+/* ---------- updates ---------- */
+
+let updateProblem = '';
+const updateBox = $('update');
+
+/** Shows the button while there is a newer version, on the views that have a sky to put it in. */
+function drawUpdate() {
+  const u = state?.update;
+  updateBox.hidden = !u || !['prompt', 'connect', 'provider', 'history'].includes(view);
+  if (!u) return;
+  if (!updateBox.firstChild) {
+    updateBox.append(h('button', { type: 'button', className: 'btn main', onclick: runUpdate }),
+      h('button', { type: 'button', className: 'plain', onclick: () => bg.openRelease() }), h('p', { className: 'bad', role: 'alert' }));
+  }
+  const [button, page, problemEl] = updateBox.children;
+  button.textContent = u.manual ? `Get version ${u.version}`
+    : u.phase === 'downloading' ? `Downloading the update, ${u.percent}%`
+      : u.phase === 'installing' ? 'Installing the update'
+        : u.phase === 'ready' ? 'Restart to update' : `Update to ${u.version}`;
+  // Not disabled while it works, because that would drop the keyboard focus.
+  button.setAttribute('aria-disabled', String(['downloading', 'installing'].includes(u.phase)));
+  page.hidden = u.manual;
+  page.textContent = updateProblem ? 'Download it by hand' : 'What’s new';
+  if (problemEl.textContent !== updateProblem) problemEl.textContent = updateProblem;
+}
+
+/** One click downloads, installs and restarts. If the person has moved on to a picture by then, it waits for another. */
+async function runUpdate() {
+  if (state.update.manual) return bg.openRelease();
+  if (['downloading', 'installing'].includes(state.update.phase)) return;
+  const asked = state.update.phase === 'ready';
+  updateProblem = '';
+  drawUpdate();
+  try {
+    if (!asked) {
+      say('Downloading the update.');
+      await bg.downloadUpdate();
+      if (updateBox.hidden || install) return say('The update is ready. Restart to install it.');
+    }
+    localStorage.setItem('draft', promptEl.value); // comes back after the restart
+    await bg.installUpdate();
+  } catch (error) {
+    localStorage.removeItem('draft');
+    updateProblem = messageOf(error);
+    drawUpdate();
+  }
+}
+
 /* ---------- result ---------- */
 
 const caption = (it) => it.change || it.prompt;
@@ -779,9 +828,12 @@ addEventListener('keydown', (event) => {
 });
 bg.on('progress', (e) => onProgress(e));
 bg.on('install', (e) => { if (install) { install = e; onInstall(); } });
+bg.on('update', (u) => { if (state) { state.update = u; drawUpdate(); } });
 
 try {
   state = await bg.state();
+  promptEl.value = localStorage.getItem('draft') || '';
+  localStorage.removeItem('draft');
   await fillChoices();
   if (canPaint()) showPrompt(); else showConnect();
 } catch (error) {

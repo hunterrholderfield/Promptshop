@@ -13,6 +13,7 @@ and a ChatGPT-plan sign-in is text only, so those two are director-only.
 | `src/main.js`, `src/preload.cjs` | Main process, and the bridge to the window |
 | `src/generate.js`, `src/director.js` | From your words to a brief to a finished picture |
 | `src/store.js` | Settings, encrypted keys and past backgrounds |
+| `src/update.js` | Finds, downloads and installs a new release |
 | `src/providers/` | One adapter for each AI service |
 | `src/local/` | The free engine that runs on your own computer |
 | `src/desktop/` | Fits the picture to the screen and sets it as the background |
@@ -77,13 +78,16 @@ edit({ id, change }) -> Item           // a new item made from an old one. Share
 cancel() -> void
 setWallpaper(itemId) -> void ; saveAs(itemId) -> path|null ; reveal(itemId) ; remove(itemId) -> State
 openKeyPage(providerId) -> void
+downloadUpdate() -> void ; installUpdate() -> void    // the second one quits the app and starts the new version
+openRelease() -> void                  // the release's page in the browser
 on(event, fn) -> unsubscribe
-// events: 'progress' { stage: 'directing'|'painting'|'finishing', message, brief? }, 'install' { file, done, total }
+// events: 'progress' { stage: 'directing'|'painting'|'finishing', message, brief? }, 'install' { file, done, total }, 'update' Update
 State = {
   providers: [{ id, name, tagline, auth, keyHint, can, connected, account?, directModels, paintModels }],
   local: { supported, reason?, installed, bytesNeeded, bytesHave, model },
   director: {provider, model}|null, painter: {provider, model}|null,
   screens: [{ id, label, width, height, primary }],
+  update: Update | null,               // { version, manual, phase: 'available'|'downloading'|'ready'|'installing', percent }
   items: [Item], keysProtected: bool   // false when the OS has no keychain
 }
 Item = { id, prompt, change?, parent?, brief,   // change and parent (an item id) are set on edits. brief always describes the whole picture
