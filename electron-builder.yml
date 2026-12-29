@@ -1,6 +1,6 @@
 appId: com.backgroundgenerator.app # the app's former name. Changing it would install a second copy beside the old one
 productName: Promptshop
-copyright: Copyright © 2026 ANOMALIZING
+copyright: Copyright © 2026 ANOMALIZING LLC
 artifactName: Promptshop-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
@@ -9,7 +9,7 @@ publish: null
 
 files:
   - package.json
-  - LICENSE
+  - LICENSE.md
   - src/**/*
   - '!src/ui/mock.js'
   # Production dependencies are added by electron-builder. These parts of them are never loaded.

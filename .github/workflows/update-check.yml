@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, kind: nsis, build: --win nsis --x64 }
-          - { os: macos-latest, kind: mac, build: --mac dir --arm64 }
+          - { os: macos-15-intel, kind: mac, build: --mac dir --x64 } # macos-latest is often short of free machines
           - { os: ubuntu-latest, kind: appimage, build: --linux AppImage --x64 }
           - { os: ubuntu-latest, kind: deb, build: --linux deb --x64 }
     name: ${{ matrix.kind }}
@@ -52,7 +52,7 @@ jobs:
       - name: Update on macOS
         if: matrix.kind == 'mac'
         run: |
-          ditto dist/mac-arm64/Promptshop.app /Applications/Promptshop.app
+          ditto dist/mac/Promptshop.app /Applications/Promptshop.app
           node test/real-update.mjs mac /Applications/Promptshop.app/Contents/MacOS/Promptshop
           codesign --verify --deep --strict /Applications/Promptshop.app
           test ! -e /Applications/.promptshop-update
