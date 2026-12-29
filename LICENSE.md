@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 ANOMALIZING (https://anomaliz.ing)
+Copyright (c) 2026 ANOMALIZING LLC. Created and maintained by [ANOMALIZING LLC](https://anomaliz.ing).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
