@@ -30,9 +30,9 @@ Both were made with Z-Image-Turbo, the free model that the app can run on your o
 
 | System | File |
 |---|---|
-| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-win-arm64.exe) |
-| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-mac-x64.dmg) |
-| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.1/Promptshop-2.1.1-linux-x86_64.AppImage) |
+| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-win-arm64.exe) |
+| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-mac-x64.dmg) |
+| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.2/Promptshop-2.1.2-linux-x86_64.AppImage) |
 
 Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/Promptshop/releases/latest).
 
@@ -125,7 +125,7 @@ Still stuck? [Open an issue](https://github.com/hunterrholderfield/Promptshop/is
 
 ## Project status
 
-The current version is 2.1.1. The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
+The current version is 2.1.2. The app starts on Windows and macOS in automated checks. The full path from prompt to finished picture has been tested on Linux with a stand-in image service, and the free on-device model has been run on Linux. Reports from everyday Windows and Mac use, and from real service accounts, are very welcome.
 
 ## For developers
 
