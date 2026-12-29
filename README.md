@@ -146,8 +146,10 @@ The on-device option uses [stable-diffusion.cpp](https://github.com/leejet/stabl
 
 ## License
 
-Promptshop is open source under the [Apache License 2.0](LICENSE). You can use, change and share it, including commercially.
+Promptshop is open source under the [MIT License](LICENSE). You can use, change and share it, including commercially.
 
-If you share it or something built from it, you must keep the credit in the [NOTICE](NOTICE) file:
+Created by **ANOMALIZING**: [https://anomaliz.ing](https://anomaliz.ing)
 
-> Created by **ANOMALIZING**: [https://anomaliz.ing](https://anomaliz.ing)
+If you reuse Promptshop or a substantial part of it, keep the copyright line and license text from the [LICENSE](LICENSE) file with your copy:
+
+> Copyright (c) 2026 ANOMALIZING (https://anomaliz.ing)
