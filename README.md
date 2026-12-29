@@ -6,7 +6,7 @@
 
 **Describe a place. Get a photorealistic desktop background.**
 
-[![Latest release](https://img.shields.io/github/v/release/hunterrholderfield/background-generator?label=release&color=F5B32F)](https://github.com/hunterrholderfield/background-generator/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/hunterrholderfield/Promptshop?label=release&color=F5B32F)](https://github.com/hunterrholderfield/Promptshop/releases/latest)
 ![Windows, macOS and Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-12262B)
 
 [Download](#download) · [Get started](#get-started) · [Models](#supported-models) · [Help](#if-something-goes-wrong)
@@ -30,11 +30,11 @@ Both were made with Z-Image-Turbo, the free model that the app can run on your o
 
 | System | File |
 |---|---|
-| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-win-arm64.exe) |
-| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-mac-x64.dmg) |
-| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/background-generator/releases/download/v2.1.0/Promptshop-2.1.0-linux-x86_64.AppImage) |
+| **Windows** 10 or 11 | [Installer for most PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-win-x64.exe) · [Installer for Arm PCs](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-win-arm64.exe) |
+| **macOS** 13 or later | [Apple silicon (M1 and later)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-mac-arm64.dmg) · [Intel](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-mac-x64.dmg) |
+| **Linux** | [Debian and Ubuntu (.deb)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-linux-amd64.deb) · [Other systems (AppImage)](https://github.com/hunterrholderfield/Promptshop/releases/download/v2.1.0/Promptshop-2.1.0-linux-x86_64.AppImage) |
 
-Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/background-generator/releases/latest).
+Every file, with checksums, is on the [releases page](https://github.com/hunterrholderfield/Promptshop/releases/latest).
 
 > [!NOTE]
 > The app is not signed with a paid developer certificate yet, so your system warns you the first time you open it.
@@ -121,7 +121,7 @@ Claude does not make images, and signing in with a ChatGPT plan only gives the a
 | **This computer** is very slow | It needs a graphics card or an Apple silicon Mac to be quick. An online service is faster on other computers. |
 | The background does not change on Linux | See [which desktops are supported](docs/installing.md#setting-the-background), or use **Save** and set it by hand. |
 
-Still stuck? [Open an issue](https://github.com/hunterrholderfield/background-generator/issues) with your system and the message the app showed.
+Still stuck? [Open an issue](https://github.com/hunterrholderfield/Promptshop/issues) with your system and the message the app showed.
 
 ## Project status
 
@@ -132,8 +132,8 @@ The current version is 2.1.0. The app starts on Windows and macOS in automated c
 You need Node.js 22 or later.
 
 ```sh
-git clone https://github.com/hunterrholderfield/background-generator.git
-cd background-generator
+git clone https://github.com/hunterrholderfield/Promptshop.git
+cd Promptshop
 npm install
 npm start
 ```

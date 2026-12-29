@@ -76,7 +76,7 @@ assert.equal(problem, '')
 await browser.close().catch(() => {})
 
 const wanted = kind === 'appimage'
-  ? (await (await fetch(`https://github.com/hunterrholderfield/background-generator/releases/download/v${version}/SHA256SUMS-Linux`)).text()).split('\n').find((l) => l.endsWith('linux-x86_64.AppImage')).split(' ')[0]
+  ? (await (await fetch(`https://github.com/hunterrholderfield/Promptshop/releases/download/v${version}/SHA256SUMS-Linux`)).text()).split('\n').find((l) => l.endsWith('linux-x86_64.AppImage')).split(' ')[0]
   : version
 await until(`version ${version} in place`, 180, () => installed() === wanted)
 await until('the new version to start', 60, () => processes().some((id) => id !== app.pid))
